@@ -1,4 +1,5 @@
 import earcut from 'earcut';
+import { prep, bigMesh, chunkMesh, cellMesh, oneMesh, solids } from './buildings.js';
 import { TILE, N, V, STEP, TX, TZ, K, BRIDGE, TUNNEL, ONEWAY, C, roadWidth, fetchGz, decodeNode, decodeTile, hash2, vnoise } from './format.js';
 
 let base = '/world/';
@@ -60,6 +61,7 @@ const COL = [[186, 160, 88, 1], [86, 92, 58, .35], [140, 134, 78, .8], [205, 172
   [126, 142, 84, .7], [158, 142, 98, .7], [158, 164, 88, .8], [122, 150, 74, .6], [84, 80, 84, 0], [170, 138, 104, .2], [118, 134, 76, .6], [190, 180, 168, 0]];
 const FAR = COL.map((c) => c.slice()); FAR[1] = [50, 72, 56, .1]; FAR[14] = [98, 116, 66, .5]; FAR[4] = [160, 148, 134, .2];
 
+const SK = (() => { const a = [], s = V * V, e = [(i) => i, (i) => N * V + i, (i) => i * V, (i) => i * V + N], f = [1, 0, 0, 1]; for (let q = 0; q < 4; q++) for (let i = 0; i < N; i++) { const p = e[q](i), r = e[q](i + 1), b = s + q * V + i, d = b + 1; f[q] ? a.push(p, r, b, r, d, b) : a.push(p, b, r, r, b, d); } return a; })(); // the rim that hides cracks between tiles
 const RRX = 108532, RRZ = 32706; // Red Rocks, where the hogback turns red
 function nodeGeometry(lv, H, W, cov, step, wx, wz, holes) {
   // H is W*W with a one cell margin so normals match across neighbours
@@ -93,7 +95,7 @@ function nodeGeometry(lv, H, W, cov, step, wx, wz, holes) {
       }
       if (!cut) idx.push(k, k + V, k + 1, k + 1, k + V, k + V + 1);
     }
-    index = new Uint16Array(idx);
+    idx.push(...SK); index = new Uint16Array(idx);
   }
   return { pos, nor, col, h: out, lo, hi, index };
 }
@@ -142,7 +144,7 @@ async function node(m) {
 class Mesh {
   constructor() { this.p = []; this.n = []; this.a = []; this.b = []; this.i = []; this.c = 0; }
   v(x, y, z, nx, ny, nz, a0, a1, a2, b0, b1, b2, b3) { this.p.push(x, y, z); this.n.push(nx * 127, ny * 127, nz * 127, 0); this.a.push(a0, a1, a2); this.b.push(b0, b1, b2, b3); return this.c++; }
-  out() { return { pos: new Float32Array(this.p), nor: new Int8Array(this.n), a: new Float32Array(this.a), b: new Uint8Array(this.b), idx: new Uint32Array(this.i) }; }
+  out() { if (!this.i.length) return null; const p = this.p, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i] < lo[k]) lo[k] = p[i]; if (p[i] > hi[k]) hi[k] = p[i]; } const c = lo.map((v, i) => (v + hi[i]) / 2); return { pos: new Float32Array(p), nor: new Int8Array(this.n), a: new Float32Array(this.a), b: new Uint8Array(this.b), idx: this.c < 65536 ? new Uint16Array(this.i) : new Uint32Array(this.i), sphere: [...c, Math.hypot(hi[0] - c[0], hi[1] - c[1], hi[2] - c[2])] }; }
 }
 
 function roadMesh(t) {
@@ -221,7 +223,7 @@ function roadMesh(t) {
       if (city && k <= 6 && k !== 1) { const gap = k < 3 ? 48 : 42; let s = 0, nx = 14; for (let q = 0; q + 1 < n; q++) { while (nx < s + len[q]) { const f = (nx - s) / len[q], sd = Math.round(nx / gap) % 2 || k < 3 ? 1 : -1, ox = m[q][1] * (hw + .9) * sd, oz = -m[q][0] * (hw + .9) * sd; lamps.push(p[q * 3] + (p[q * 3 + 3] - p[q * 3]) * f + ox, p[q * 3 + 1] + (p[q * 3 + 4] - p[q * 3 + 1]) * f, p[q * 3 + 2] + (p[q * 3 + 5] - p[q * 3 + 2]) * f + oz, Math.atan2(-ox, -oz)); nx += gap; } s += len[q]; } }
     }
   }
-  const o = M.out(); o.major = major; o.lamps = new Float32Array(lamps); return o;
+  return { mesh: M.out(), major, lamps: new Float32Array(lamps) };
 }
 
 function waterMesh(t) {
@@ -232,66 +234,18 @@ function waterMesh(t) {
   return M.out();
 }
 
-const HOUSE = [[214, 196, 170], [188, 160, 130], [168, 96, 74], [198, 184, 160], [150, 138, 126], [226, 214, 196], [138, 150, 150], [176, 128, 96]];
-const CHALET = [[124, 82, 56], [148, 100, 66], [104, 74, 56], [166, 122, 82], [92, 88, 84], [134, 96, 72]];
-const VICT = [[196, 108, 92], [116, 156, 168], [226, 196, 122], [146, 168, 130], [212, 164, 150], [240, 228, 206], [112, 122, 160]];
-const ROOFS = [[110, 92, 84], [92, 84, 86], [128, 100, 84], [86, 92, 98], [142, 122, 106]];
-const BIG = [[190, 178, 162], [204, 190, 170], [170, 116, 92], [178, 176, 172], [216, 206, 190], [150, 134, 122]];
-const GLASS = [[112, 140, 158], [92, 118, 138], [140, 156, 160], [120, 110, 112], [156, 170, 172], [84, 100, 120]];
-function buildingMeshes(t) {
-  const big = new Mesh(), small = new Mesh(), feet = [], base = [], top = [], off = [0];
-  const wall = (M, ax, az, bx, bz, y0, y1, col, ty, seed) => {
-    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .2) return; const nx = -dz / L, nz = dx / L, H = y1 - y0;
-    const v = [M.v(ax, y0, az, nx, 0, nz, 0, 0, seed, ...col, ty), M.v(bx, y0, bz, nx, 0, nz, L, 0, seed, ...col, ty), M.v(bx, y1, bz, nx, 0, nz, L, H, seed, ...col, ty), M.v(ax, y1, az, nx, 0, nz, 0, H, seed, ...col, ty)];
-    M.i.push(v[0], v[1], v[2], v[0], v[2], v[3]);
-  };
-  // buildings that real roads pass through (portals, skyways) are lifted clear of the traffic
-  const cellsR = new Map(); for (const r of t.roads) if (r.kind <= 6) for (let k = 0; k + 3 < r.pts.length; k += 3) { const P = r.pts, d = Math.hypot(P[k + 3] - P[k], P[k + 5] - P[k + 2]), m = Math.max(1, Math.ceil(d / 5)); for (let i = 0; i < m; i++) { const f = i / m, x = P[k] + (P[k + 3] - P[k]) * f, z = P[k + 2] + (P[k + 5] - P[k + 2]) * f, c = (z >> 5) * 64 + (x >> 5); let l = cellsR.get(c); if (!l) cellsR.set(c, l = []); l.push(x, P[k + 1] + (P[k + 4] - P[k + 1]) * f, z); } }
-  const under = (p, n) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, best = -1e9; for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); } for (let a = z0 >> 5; a <= z1 >> 5; a++) for (let b = x0 >> 5; b <= x1 >> 5; b++) { const l = cellsR.get(a * 64 + b); if (l) for (let k = 0; k < l.length; k += 3) { const x = l[k], z = l[k + 2]; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = p[i * 2 + 1], zj = p[j * 2 + 1]; if (zi > z !== zj > z && x < (p[j * 2] - p[i * 2]) * (z - zi) / (zj - zi) + p[i * 2]) c = !c; } if (c) best = Math.max(best, l[k + 1]); } } return best; };
-  for (let q = 0; q < t.buildings.length; q++) {
-    const b = t.buildings[q]; let p = b.pts; const n = p.length / 2; let A = 0;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
-    if (A > 0) { const r = new Float32Array(p.length); for (let i = 0; i < n; i++) { r[i * 2] = p[(n - 1 - i) * 2]; r[i * 2 + 1] = p[(n - 1 - i) * 2 + 1]; } p = b.pts = r; } A = Math.abs(A) / 2;
-    let lo = 1e9, hi = -1e9; const cl = (v) => Math.min(TILE, Math.max(0, v));
-    for (let i = 0; i < n; i++) { const g = ground(t, cl(p[i * 2]), cl(p[i * 2 + 1])); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    const s = hash2(t.tx * 977 + q, t.tz * 631 + q * 3), s2 = hash2(q * 5 + 1, t.tx * 7 + t.tz), alt = lo > 2150, over = under(p, n); if (over > 0) lo = Math.max(lo, over + 6.8);
-    const H = Math.hypot(t.tx * TILE + p[0] - RRX, t.tz * TILE + p[1] - RRZ) < 1200 ? Math.min(b.h, 5) : b.h, y0 = over > 0 ? lo : lo - .6, y1 = H < b.h || hi - lo > 14 ? lo + H + 1 : Math.max((lo + hi) / 2 + H, hi + 2);
-    feet.push(...p); off.push(feet.length / 2); base.push(lo); top.push(y1);
-    const isBig = H > 11 || A > 700, M = isBig ? big : small; let col, ty = 1;
-    const pick = (a, r) => a[Math.floor(r * a.length)];
-    if (b.type === 0) col = pick(alt ? (A < 260 && s2 > .72 ? VICT : CHALET) : HOUSE, s);
-    else if (b.type === 2) { col = pick(alt ? CHALET : HOUSE, s); ty = 0; }
-    else if (H > 45 && s > .3) { col = pick(GLASS, s2); ty = 3; }
-    else if (b.type === 6 || b.type === 5) { col = [196, 188, 178]; ty = 4; }
-    else { col = alt && s < .7 ? pick(s2 > .5 ? CHALET : VICT, s) : pick(BIG, s); ty = 2; }
-    if (b.type === 9) ty = 5;
-    const j = .92 + s2 * .16; col = col.map((c) => Math.min(255, c * j));
-    const gable = b.box && n === 4 && (b.type === 0 || b.type === 2 || alt && A < 900) && H < 13;
-    if (gable) {
-      const l0 = Math.hypot(p[2] - p[0], p[3] - p[1]), l1 = Math.hypot(p[4] - p[2], p[5] - p[3]), o = l0 >= l1 ? 0 : 1, P = (i) => { const k = ((i + o) % 4) * 2; return [p[k], p[k + 1]]; };
-      const [a, b2, c, d] = [P(0), P(1), P(2), P(3)], w = Math.min(l0, l1), rise = Math.min(w * (alt ? .42 : .28), H * .8), ye = y1 - rise * .75, yr = ye + rise, rc = pick(ROOFS, s2), seed = s * 97;
-      wall(M, ...a, ...b2, y0, ye, col, ty, seed); wall(M, ...b2, ...c, y0, ye, col, ty, seed); wall(M, ...c, ...d, y0, ye, col, ty, seed); wall(M, ...d, ...a, y0, ye, col, ty, seed);
-      const r0 = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2], r1 = [(b2[0] + c[0]) / 2, (b2[1] + c[1]) / 2], L = Math.max(l0, l1), ux = (b2[0] - a[0]) / L, uz = (b2[1] - a[1]) / L, vx = (d[0] - a[0]) / w, vz = (d[1] - a[1]) / w, ov = .5, dr = ov * rise / (w / 2);
-      const tri = (x, y, z, nx, nz) => { const v = [M.v(x[0], ye, x[1], nx, 0, nz, 0, 0, seed, ...col, 0), M.v(y[0], ye, y[1], nx, 0, nz, 0, 0, seed, ...col, 0), M.v(z[0], yr, z[1], nx, 0, nz, 0, 0, seed, ...col, 0)]; M.i.push(...v); };
-      tri(d, a, r0, -ux, -uz); tri(b2, c, r1, ux, uz);
-      const nl = Math.hypot(rise, w / 2), ny = w / 2 / nl, nh = rise / nl;
-      const slope = (e0, e1, sx, sz) => { const E = (e, s3) => [e[0] + sx * ov + ux * ov * s3, ye - dr, e[1] + sz * ov + uz * ov * s3], R = (e, s3) => [e[0] + ux * ov * s3, yr, e[1] + uz * ov * s3]; const q4 = sx * vx + sz * vz < 0 ? [E(e0, -1), E(e1, 1), R(r1, 1), R(r0, -1)] : [E(e0, 1), E(e1, -1), R(r0, -1), R(r1, 1)]; const v = q4.map((k) => M.v(...k, sx * nh, ny, sz * nh, 0, 0, seed, ...rc, 0)); M.i.push(v[0], v[1], v[2], v[0], v[2], v[3]); };
-      slope(a, b2, -vx, -vz); slope(c, d, vx, vz);
-    } else {
-      const seed = s * 97, par = isBig && ty !== 5 ? .9 : .4;
-      for (let i = 0; i < n; i++) { const k = (i + 1) % n; wall(M, p[i * 2], p[i * 2 + 1], p[k * 2], p[k * 2 + 1], y0, y1 + par, col, ty, seed); }
-      const id = earcut(p), o = M.c, rc = ty === 3 ? [120, 116, 116] : [168, 158, 150].map((c) => c * (.85 + s2 * .25));
-      for (let i = 0; i < n; i++) M.v(p[i * 2], y1, p[i * 2 + 1], 0, 1, 0, 0, 0, 0, ...rc, 0);
-      for (let i = 0; i < id.length; i += 3) { const a = id[i], b3 = id[i + 1], c = id[i + 2], cr2 = (p[b3 * 2 + 1] - p[a * 2 + 1]) * (p[c * 2] - p[a * 2]) - (p[b3 * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]); cr2 > 0 ? M.i.push(o + a, o + b3, o + c) : M.i.push(o + a, o + c, o + b3); }
-      if (H > 60) { // plant room and a setback cap for towers
-        let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += p[i * 2] / n; cz += p[i * 2 + 1] / n; } const f = .55, y2 = y1 + 5 + s * 8, q5 = []; for (let i = 0; i < n; i++) q5.push(cx + (p[i * 2] - cx) * f, cz + (p[i * 2 + 1] - cz) * f);
-        for (let i = 0; i < n; i++) { const k = (i + 1) % n; wall(M, q5[i * 2], q5[i * 2 + 1], q5[k * 2], q5[k * 2 + 1], y1, y2, col, 0, seed); }
-        const o2 = M.c; for (let i = 0; i < n; i++) M.v(q5[i * 2], y2, q5[i * 2 + 1], 0, 1, 0, 0, 0, 0, ...rc, 0); for (let i = 0; i < id.length; i += 3) M.i.push(o2 + id[i], o2 + id[i + 2], o2 + id[i + 1], o2 + id[i], o2 + id[i + 1], o2 + id[i + 2]);
-      }
-    }
-  }
-  return { big: big.out(), small: small.out(), feet: new Float32Array(feet), off: new Uint32Array(off), base: new Float32Array(base), top: new Float32Array(top) };
+// What the building builder needs to know about the streets: the closest one, and any that run underneath
+function streets(t) {
+  if (t.near) return t.near; const cells = new Map(), put = (x, y, z, k) => { const c = (z >> 5) * 64 + (x >> 5); let l = cells.get(c); if (!l) cells.set(c, l = []); l.push(x, y, z, k); };
+  for (const r of t.roads) if (r.kind <= 7) for (let k = 0; k + 3 < r.pts.length; k += 3) { const P = r.pts, d = Math.hypot(P[k + 3] - P[k], P[k + 5] - P[k + 2]), m = Math.max(1, Math.ceil(d / 5)); for (let i = 0; i < m; i++) { const f = i / m; put(P[k] + (P[k + 3] - P[k]) * f, P[k + 1] + (P[k + 4] - P[k + 1]) * f, P[k + 2] + (P[k + 5] - P[k + 2]) * f, r.kind); } }
+  const over = (b) => { // buildings that real roads pass through (portals, skyways) are lifted clear of the traffic
+    const p = b.e[0].pts, n = p.length / 2; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, best = -1e9; for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); }
+    for (let a = z0 >> 5; a <= z1 >> 5; a++) for (let c = x0 >> 5; c <= x1 >> 5; c++) { const l = cells.get(a * 64 + c); if (l) for (let k = 0; k < l.length; k += 4) { if (l[k + 3] > 6) continue; const x = l[k], z = l[k + 2]; let q = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = p[i * 2 + 1], zj = p[j * 2 + 1]; if (zi > z !== zj > z && x < (p[j * 2] - p[i * 2]) * (z - zi) / (zj - zi) + p[i * 2]) q = !q; } if (q) best = Math.max(best, l[k + 1]); } } return best; };
+  const road = (x, z) => { let b = null, bd = 1e9; for (let r = 0; r < 4; r++) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const l = cells.get(((z >> 5) + j) * 64 + (x >> 5) + i); if (l) for (let k = 0; k < l.length; k += 4) { const d = Math.hypot(l[k] - x, l[k + 2] - z) + (l[k + 3] === 7 ? 14 : 0); if (d < bd) { bd = d; b = [l[k], l[k + 2]]; } } } if (b && bd < r * 32) break; } return b; };
+  const cap = (b) => Math.hypot(t.tx * TILE + b.cx - RRX, t.tz * TILE + b.cz - RRZ) < 1200;
+  return (t.near = { over, road, cap });
 }
+const blocks = (t) => prep(t, ground, streets(t));
 
 // ---- trees -------------------------------------------------------------------
 function trees(t) {
@@ -320,18 +274,29 @@ function trees(t) {
   return { cells: cells.map((c) => c.length ? pack(c) : null), far: far.map((f) => f.length ? pack(f) : null) };
 }
 
+// 32 x 32 lookup grids so the game can find roads and buildings without searching
+function grids(t, L, S) {
+  const G = 32, s = TILE / G, cl = (v) => Math.max(0, Math.min(G - 1, Math.floor(v / s))), R = Array.from({ length: G * G }, () => []), B = Array.from({ length: G * G }, () => []);
+  for (let i = 0; i < L.kind.length; i++) { const w = roadWidth(L.kind[i], L.flags[i]) / 2 + 3; for (let k = L.off[i]; k + 1 < L.off[i + 1]; k++) { const a = k * 3, p = L.pts; for (let z = cl(Math.min(p[a + 2], p[a + 5]) - w); z <= cl(Math.max(p[a + 2], p[a + 5]) + w); z++) for (let x = cl(Math.min(p[a], p[a + 3]) - w); x <= cl(Math.max(p[a], p[a + 3]) + w); x++) R[z * G + x].push(i, k); } }
+  const f = S.feet; for (let i = 0; i < S.base.length; i++) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = S.off[i]; k < S.off[i + 1]; k++) { x0 = Math.min(x0, f[k * 2]); x1 = Math.max(x1, f[k * 2]); z0 = Math.min(z0, f[k * 2 + 1]); z1 = Math.max(z1, f[k * 2 + 1]); } for (let z = cl(z0 - 4); z <= cl(z1 + 4); z++) for (let x = cl(x0 - 4); x <= cl(x1 + 4); x++) B[z * G + x].push(i); }
+  const flat = (a) => { const o = new Uint32Array(G * G + 1); let n = 0; a.forEach((l, i) => { o[i] = n; n += l.length; }); o[G * G] = n; const d = new Uint32Array(n); a.forEach((l, i) => d.set(l, o[i])); return { o, d }; };
+  return { gr: flat(R), gb: flat(B) };
+}
 async function content(m) {
-  const t = await tile(m.x, m.z);
-  const roads = roadMesh(t), water = waterMesh(t), b = buildingMeshes(t), tr = trees(t);
+  const t = await tile(m.x, m.z), B = blocks(t);
+  const roads = roadMesh(t), water = waterMesh(t), big = bigMesh(t, B), tr = trees(t), bld = solids(B);
   // flat copies of the road lines for driving, traffic and people
   const n = t.roads.length, kind = new Uint8Array(n), flags = new Uint8Array(n), name = new Uint16Array(n), off = new Uint32Array(n + 1); let c = 0; t.roads.forEach((r, i) => { kind[i] = r.kind; flags[i] = r.flags | (r.city ? 8 : 0); name[i] = r.name; off[i] = c; c += r.pts.length / 3; }); off[n] = c;
   const pts = new Float32Array(c * 3); t.roads.forEach((r, i) => pts.set(r.pts, off[i] * 3));
   const sig = new Float32Array(t.signals.length / 2 * 3); for (let i = 0; i < sig.length / 3; i++) { sig[i * 3] = t.signals[i * 2]; sig[i * 3 + 1] = ground(t, t.signals[i * 2], t.signals[i * 2 + 1]); sig[i * 3 + 2] = t.signals[i * 2 + 1]; }
-  return { roads, water, big: b.big, small: b.small, bld: { feet: b.feet, off: b.off, base: b.base, top: b.top }, trees: tr, lines: { kind, flags, name, off, pts, names: t.names }, cover: t.c.slice(), signals: sig };
+  const lines = { kind, flags, name, off, pts, names: t.names }, small = new Uint16Array(16); for (const b of B) if (!b.big) small[((b.cell & 7) >> 1) + (b.cell >> 4) * 4]++;
+  return { roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig };
 }
+const part = async (m) => { const t = await tile(m.x, m.z), B = blocks(t); return { mesh: m.type === 'chunk' ? chunkMesh(t, B, m.c) : m.type === 'cell' ? cellMesh(t, B, m.c) : oneMesh(t, B, m.c) }; };
+const JOBS = { node, tile: content, chunk: part, cell: part, one: part };
 
 function buffers(o, s = new Set()) { if (o && typeof o === 'object') { if (ArrayBuffer.isView(o)) { if (o.buffer.byteLength) s.add(o.buffer); } else for (const k in o) buffers(o[k], s); } return s; }
 self.onmessage = async (e) => {
   const m = e.data; if (m.type === 'init') { base = m.base; return; }
-  try { const r = await (m.type === 'node' ? node(m) : content(m)); self.postMessage({ id: m.id, ok: true, r }, [...buffers(r)]); } catch (err) { self.postMessage({ id: m.id, ok: false, err: String(err && err.stack || err) }); }
+  try { const r = await JOBS[m.type](m); self.postMessage({ id: m.id, ok: true, r }, [...buffers(r)]); } catch (err) { self.postMessage({ id: m.id, ok: false, err: String(err && err.stack || err) }); }
 };
