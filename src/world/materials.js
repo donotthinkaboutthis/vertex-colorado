@@ -131,12 +131,12 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
     else if(ty==8){ if(sd<.5) { r=vec4(-pw*.5+.02,1.05,pw*.5-.02,fH-.55); ft=0.; mx=1.; } else { r=vec4(-1.,.95,1.,2.75); mx=1.; } if(fl<.5&&front) r=vec4(-pw*.5+.2,.3,pw*.5-.2,3.6); }
     else { r=vec4(-.75,1.05,.75,min(fH-.7,3.7)); r.w-=x*x*.5; mx=1.; my=3.; blank=step(rn,.08); c*=1.-.10*near*smoothstep(.03,.0,abs(abs(x)-pw*.5+.05)-.12); }
     if(r.w>fH-.15) r.w=fH-.15; if(fl<.5&&h<0.) blank=1.; if(h>H+.02&&ty!=5) blank=1.; if(ty==1&&h>H-.35&&!door) blank=1.;
-    vec2 p=vec2(x,y); float on=1.-blank, area=on*(r.z-r.x)*(r.w-r.y)/(pw*fH), pane=bx(p,r,w)*on, frame=ft>0.?bx(p,r+vec4(-ft,-ft,ft,ft),w)*on:0.;
+    vec2 p=vec2(x,y); float on=1.-blank, area=on*max(0.,r.z-r.x)*max(0.,r.w-r.y)/(pw*fH), pane=bx(p,r,w)*on, frame=ft>0.?bx(p,r+vec4(-ft,-ft,ft,ft),w)*on:0.;
     // sill catches the light, reveal and lintel fall into shade
     float sill=ft>0.?bx(p,vec4(r.x-ft*1.8,r.y-ft*1.9,r.z+ft*1.8,r.y-ft*.9),w)*on:0., drop=ft>0.?bx(p,vec4(r.x-ft,r.y-ft*3.6,r.z+ft,r.y-ft*1.9),w)*on:0.;
     c*=1.-.30*drop*(1.-blur); c=mix(c,trim,max(frame,sill)*(1.-blur*.6)); vec3 fr=trim;
     if(ty==3){ float refl=.5+.5*vn(vec2(col*.37+fl*.21,fl*.33)+sd*40.); vec3 sk=mix(uSkyB,uSkyA,clamp(.25+reflect(view,normalize(vNw)).y*.9+refl*.35,0.,1.)); gl=mix(lin(vB.rgb/255.)*.55,sk*.75,.55+.25*refl); c*=.62; }
-    else if(ty!=5&&!(ty==4&&r.w<4.&&rn>.62)){ float fz=pow(1.-abs(dot(view,normalize(vNw))),2.); vec3 sk=mix(uSkyB,uSkyA,.45); gl=mix(gl,sk*.8,.30+.35*fz); vec2 q=(p-r.xy)/max(r.zw-r.xy,.1); gl*=.72+.42*q.y; float sl=smoothstep(.06,.0,abs(fract(q.x*.55-q.y*.42+rm)-.5)-.10); gl+=sk*.16*sl*near; gl*=1.-.42*near*smoothstep(.30,.0,r.w-p.y); if(rm<.42&&ty!=2) gl=mix(gl,lin(vec3(.93,.87,.74)),.55*near*smoothstep(.05,-.05,abs(q.x-.5)*-1.+.27+rm*.1)); }
+    else if(ty!=5&&!(ty==4&&r.w<4.&&rn>.62)){ float fz=pow(1.-abs(dot(view,normalize(vNw))),2.); vec3 sk=mix(uSkyB,uSkyA,.45); gl=mix(gl,sk*.8,.30+.35*fz); vec2 q=clamp((p-r.xy)/max(r.zw-r.xy,.1),-.2,1.2); gl*=.72+.42*q.y; float sl=smoothstep(.06,.0,abs(fract(q.x*.55-q.y*.42+rm)-.5)-.10); gl+=sk*.16*sl*near; gl*=1.-.42*near*smoothstep(.30,.0,r.w-p.y); if(rm<.42&&ty!=2) gl=mix(gl,lin(vec3(.93,.87,.74)),.55*near*smoothstep(.05,-.05,abs(q.x-.5)*-1.+.27+rm*.1)); }
     if(door&&ty==1){ vec3 dc=sd<.33?lin(vec3(.70,.22,.16)):sd<.66?lin(vec3(.16,.36,.42)):lin(vec3(.42,.27,.17)); float pn=bx(p,vec4(-.38,.25,.38,.95),w)+bx(p,vec4(-.38,1.2,.38,1.95),w); gl=dc*(1.-.22*pn); gl=mix(gl,vec3(.9,.7,.3),bx(p,vec4(.36,.98,.46,1.1),w)); }
     c=mix(c,gl,pane); if(mx>0.&&!door){ float k=(r.z-r.x)/max(mx,1.), e=abs(fract((x-r.x)/k+.5)-.5)*k, m=smoothstep(.045+w.x,.045-w.x*.5,e); if(my>0.){ float j=(r.w-r.y)/(my+1.), e2=abs(fract((y-r.y)/j+.5)-.5)*j; m=max(m,smoothstep(.04+w.y,.04-w.y*.5,e2)); } c=mix(c,fr,m*pane*(1.-blur)*(ty==2||ty==8?.7:1.)); }
     c=mix(c,mix(lin(vB.rgb/255.)*(ty==3?.62:1.),gl,min(1.,area+(ty==3?.1:0.))),blur*.85);
@@ -155,8 +155,8 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
   else if(ty==27){ float b=max(step(.72,fract(u/.24)),step(.90,h)); c=mix(vec3(.30,.27,.26),c,mix(b,.6,smoothstep(30.,90.,dist))); }
   else if(ty==28){ float f=smoothstep(.06,.02,abs(fract(h/.56)-.5)*.56-.23); vec2 q=vec2(fract(u/.8)*.8,fract(h/.56)*.56); c*=1.-.14*bx(q,vec4(.08,.08,.72,.48),vec2(fwidth(u)+.01)); c*=1.-.3*smoothstep(.4,0.,h); }
   // burnt patches grow with the damage, their edges glow
-  float so=vC.w<.99?vC.w:0.; if(so>.01){ vec3 nw=normalize(vNw); vec2 q=abs(nw.y)>.7?vW.xz:vec2(dot(vW.xz,normalize(vec2(-nw.z,nw.x)+1e-5)),vW.y*.6); q+=floor(sd*31.)*7.; float n=vn(q*.13)*.52+vn(q*.41+5.)*.31+vn(q*1.5)*.17, t=.86-so*.62, e=n-t; c=mix(c,vec3(.040,.031,.030)+c*.10,smoothstep(-.03,.05,e)*.93); c*=1.-.35*so*smoothstep(-.22,-.02,e);
-    float gw=smoothstep(-.012,.004,e)*smoothstep(.045,.012,e)*smoothstep(.16,.5,so); emi*=1.-so; emi+=vec3(2.1,.62,.10)*gw*(.65+.35*sin(uTime*5.+q.x*1.7+q.y)); }
+  float so=vC.w<.99?vC.w:0.; if(so>.01){ vec3 nw=normalize(vNw); vec2 q=abs(nw.y)>.7?vW.xz:vec2(dot(vW.xz,normalize(vec2(-nw.z,nw.x)+1e-5)),vW.y*.6); q+=floor(sd*31.)*7.; float fr2=smoothstep(420.,60.,dist), n=vn(q*.13)*.52+vn(q*.41+5.)*.31+mix(.085,vn(q*1.5)*.17,fr2), t=.86-so*.62, e=n-t; c=mix(c,vec3(.040,.031,.030)+c*.10,smoothstep(-.03,.05,e)*.93); c*=1.-.35*so*smoothstep(-.22,-.02,e);
+    float px=max(max(fwidth(q.x),fwidth(q.y)),1e-3), de=e/max(fwidth(e)/px,.05), gw=smoothstep(-.08-px,.02,de)*smoothstep(.18+px,.04,de)*smoothstep(.12,.45,so)*(.25+.75*fr2); emi*=1.-so; emi+=vec3(1.25,.36,.06)*gw*(.65+.35*sin(uTime*5.+q.x*1.7+q.y)); }
   c=mix(c,vec3(.86,.89,.97),snow); diffuseColor.rgb=c;`,
   fLight: 'reflectedLight.indirectDiffuse+=emi;',
 });

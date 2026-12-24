@@ -16,7 +16,7 @@ const attr = (a, n, norm) => new THREE.BufferAttribute(a, n, norm).onUpload(free
 export class World {
   constructor(scene, base, quality) {
     this.scene = scene; this.base = base; this.q = quality; this.origin = new THREE.Vector3(0, 0, 0); this.ver = 0; this.frame = 0;
-    this.nodes = new Map(); this.tiles = new Map(); this.pending = new Map(); this.flight = new Map(); this.id = 0; this.queue = []; this.upload = []; this.job = null; this.fresh = []; this.primed = []; this.shown = []; this.gone = new Map(); this.dying = [];
+    this.nodes = new Map(); this.tiles = new Map(); this.pending = new Map(); this.flight = new Map(); this.id = 0; this.queue = []; this.upload = []; this.job = null; this.fresh = []; this.primed = []; this.shown = []; this.gone = new Map(); this.owner = new Map(); this.dying = [];
     const g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.updateMatrixWorld = () => {}; scene.add(g); // these meshes have no children and place themselves
     const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     this.workers = Array.from({ length: n }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.busy = 0; w.postMessage({ type: 'init', base: new URL(base, location.href).href }); w.onmessage = (e) => this.done(w, e.data); return w; });
@@ -68,8 +68,7 @@ export class World {
   }
   *tile(q, r) {
     const { x, z } = q.msg, t = { key: q.key, x, z, wx: x * TILE, wz: z * TILE, meshes: [], lines: r.lines, bld: r.bld, gr: r.gr, gb: r.gb, cover: r.cover, signals: r.signals, lamps: r.roads.lamps, small: r.small, trees: [], chunks: new Map(), cells: new Map(), cellN: new Uint16Array(64), used: this.frame };
-    for (const c of r.bld.cell) t.cellN[c]++; bldState.fill(0, bldSlot(x, z, 0), bldSlot(x, z, 16384)); for (let i = 0; i < 16; i++) this.touch(bldSlot(x, z, i * 1024), 1024); const g = this.gone.get(q.key); if (g) for (const [i, v] of g) bldState[bldSlot(x, z, i)] = v;
-    this.tiles.set(q.key, t); this.onTile?.(t); yield;
+    for (const c of r.bld.cell) t.cellN[c]++; this.tiles.set(q.key, t); this.claim(t); this.onTile?.(t); yield;
     const put = (d, mat, o, k) => { if (!d) return null; const m = this.add(this.mesh(d, mat, o), t.wx, t.wz, 0, 1, d.pos.length * 10); m.userData.r = k; t.meshes.push(m); return m; };
     t.roadMajor = r.roads.major; t.roadAll = r.roads.mesh?.idx.length || 0; t.road = put(r.roads.mesh, roadMat, 4, 'road'); yield; put(r.water, waterMat, 6, 'water'); if (r.big) { t.big = this.buildings(r.big, t, false); t.meshes.push(t.big); } yield;
     const mk = (d, sp, lod, cx, cz, rad) => {
@@ -82,23 +81,31 @@ export class World {
   }
   *chunk(q, r) { const t = this.tiles.get('t' + q.msg.x + '_' + q.msg.z); if (!t || t.chunks.has(q.msg.c)) return; t.chunks.set(q.msg.c, r.mesh ? this.buildings(r.mesh, t, false) : null); }
   *cell(q, r) { const { x, z, c } = q.msg, t = this.tiles.get('t' + x + '_' + z); if (!t || t.cells.has(c)) return; const m = r.mesh ? this.buildings(r.mesh, t, true) : null; t.cells.set(c, m); if (m) m.userData.then = () => this.swap(t, c, 255); }
-  swap(t, c, v) { cellState[((t.x * 8 + (c & 7)) & 63) + ((t.z * 8 + (c >> 3)) & 63) * 64] = v; U.uCells.value.needsUpdate = true; }
+  // The damage and cell tables repeat every eight tiles. After a jump across the map an old tile can still hang around
+  // (or arrive late) with the same place in the tables, so the one closer to the camera owns it.
+  claim(t) {
+    const i = (t.x & 7) + (t.z & 7) * 8, o = this.owner.get(i), c = this.at; if (o && o !== t && this.tiles.get(o.key) === o && c && this.tileDist(o.x, o.z, c) <= this.tileDist(t.x, t.z, c)) return; this.owner.set(i, t);
+    bldState.fill(0, i * 16384, (i + 1) * 16384); const g = this.gone.get(t.key); if (g) for (const [b, v] of g) bldState[i * 16384 + b] = v; for (let k = 0; k < 16; k++) this.touch(i * 16384 + k * 1024, 1024);
+    for (let k = 0; k < 64; k++) { const m = t.cells.get(k); this.swap(t, k, m && m.userData.ready ? 255 : 0); }
+  }
+  owns(t) { return this.owner.get((t.x & 7) + (t.z & 7) * 8) === t; }
+  swap(t, c, v) { if (!this.owns(t)) return; cellState[((t.x * 8 + (c & 7)) & 63) + ((t.z * 8 + (c >> 3)) & 63) * 64] = v; U.uCells.value.needsUpdate = true; }
 
   // ---- damage. Zero is untouched, 255 is gone. Remembered when the tile is unloaded.
-  mark(t, i, v) { const k = bldSlot(t.x, t.z, i); if (bldState[k] >= v) return; bldState[k] = v; this.touch(k, 1); let g = this.gone.get(t.key); if (!g) this.gone.set(t.key, g = new Map()); g.set(i, v); }
-  touch(k, n) { const u = U.uBld.value; if (u.updateRanges.length < 220) u.addUpdateRange(k * 4, n * 4); else this.sootAll = true; this.soot = true; } // three.js counts four numbers per pixel here, this texture has one
-  state(t, i) { return bldState[bldSlot(t.x, t.z, i)]; }
-  restore() { this.gone.clear(); bldState.fill(0); this.soot = this.sootAll = true; for (const t of this.tiles.values()) for (const e of t.trees) if (e.d.was) { e.d.aT.array.set(e.d.was); e.d.was = null; e.d.aT.needsUpdate = true; } }
+  mark(t, i, v) { const k = bldSlot(t.x, t.z, i); if (this.state(t, i) >= v) return; if (this.owns(t)) { bldState[k] = v; this.touch(k, 1); } let g = this.gone.get(t.key); if (!g) this.gone.set(t.key, g = new Map()); g.set(i, v); }
+  // three.js counts four numbers per pixel in these ranges, this texture has one. After too many changes the whole texture goes up once
+  touch(k, n) { const u = U.uBld.value; if (!this.full) { u.addUpdateRange(k * 4, n * 4); if (u.updateRanges.length > 220) { this.full = true; u.clearUpdateRanges(); } } u.onUpdate = this.sent ||= () => { this.full = false; }; u.needsUpdate = true; }
+  state(t, i) { return this.owns(t) ? bldState[bldSlot(t.x, t.z, i)] : this.gone.get(t.key)?.get(i) || 0; }
+  restore() { this.gone.clear(); bldState.fill(0); this.full = true; U.uBld.value.clearUpdateRanges(); U.uBld.value.needsUpdate = true; for (const t of this.tiles.values()) for (const e of t.trees) if (e.d.was) { e.d.aT.array.set(e.d.was); e.d.was = null; e.d.aT.needsUpdate = true; } }
   setOrigin(x, y, z) { this.origin.set(x, y, z); U.uOrg.value.copy(this.origin); this.ver++; for (const m of this.group.children) this.place(m); }
 
   // ---- per frame ----
   update(cam, dt, loading = false) { // cam: absolute world position
-    this.frame++; const t0 = performance.now(), lim = loading ? 16 : 2; let ch = false;
+    this.frame++; this.at = cam; const t0 = performance.now(), lim = loading ? 16 : 2; let ch = false;
     for (const m of this.primed) { if (m.userData.dead) continue; m.geometry.setDrawRange(0, m.userData.max ?? Infinity); if (m.geometry.isInstancedBufferGeometry) m.geometry.instanceCount = m.userData.count; m.frustumCulled = true; m.userData.ready = true; m.userData.then?.(); ch = true; } this.primed.length = 0;
     if (this.upload.length > 1) this.upload.sort((a, b) => a.q.pr - b.q.pr);
     do { if (!this.job) { const u = this.upload.shift(); if (!u) break; this.pending.delete(u.q.key); this.job = this[u.q.msg.type](u.q, u.r); } if (this.job.next().done) this.job = null; } while (performance.now() - t0 < lim);
     let left = loading ? 3e7 : 1.6e6; while (this.fresh.length && left > 0) { const m = this.fresh.shift(), g = m.geometry; if (m.userData.dead) continue; left -= m.userData.bytes + 2e4; g.setDrawRange(0, 0); if (g.isInstancedBufferGeometry) { m.userData.count = g.instanceCount; g.instanceCount = 0; } m.frustumCulled = false; this.primed.push(m); } // sent to the card this frame, drawn from the next
-    if (this.soot) { if (this.sootAll) U.uBld.value.clearUpdateRanges(); this.soot = this.sootAll = false; U.uBld.value.needsUpdate = true; }
     if (this.frame % 6 === 1 || ch && this.frame % 2) this.select(cam); const k = this.group.children; k.length = 0; for (const m of this.shown) { if (m.userData.v !== this.ver) this.place(m); k.push(m); } for (const m of this.primed) { if (m.userData.v !== this.ver) this.place(m); k.push(m); }
     for (let i = 0; i < Math.min(this.dying.length, 1 + (this.dying.length >> 6)); i++) this.dying.pop().geometry.dispose(); // a few per frame, freeing memory costs time too
   }
@@ -119,7 +126,7 @@ export class World {
     for (let x = 0; x * S < WORLD_W; x++) for (let z = 0; z * S < WORLD_D; z++) visit(lvTop, x, z);
     // what stands on the ground
     const agl = Math.max(0, cam.y - ground), tx = Math.floor(cam.x / TILE), tz = Math.floor(cam.z / TILE), R = Math.ceil(this.farR / TILE), out = agl > 7000, L = this.treeLod, nearR = agl > 420 ? 0 : this.nearR; let drop = 1;
-    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const x = tx + a, z = tz + b; if (x < 0 || z < 0 || x >= TX || z >= TZ || out) continue; const d = this.tileDist(x, z, cam); if (d > this.farR) continue; const k = 't' + x + '_' + z, t = this.tiles.get(k); if (t) t.used = this.frame; else this.ask(k, { type: 'tile', x, z }, x + '_' + z, d / 900 + .6); }
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const x = tx + a, z = tz + b; if (x < 0 || z < 0 || x >= TX || z >= TZ || out) continue; const d = this.tileDist(x, z, cam); if (d > this.farR) continue; const k = 't' + x + '_' + z, t = this.tiles.get(k); if (t) { t.used = this.frame; if (!this.owns(t)) this.claim(t); } else this.ask(k, { type: 'tile', x, z }, x + '_' + z, d / 900 + .6); }
     const put = (m) => { if (m && m.userData.ready) show.push(m); };
     for (const t of this.tiles.values()) {
       const flatD = this.tileDist(t.x, t.z, cam), d = Math.hypot(flatD, agl * .8), far = d > this.farR + 900, h = t.x + '_' + t.z;
@@ -139,7 +146,7 @@ export class World {
     this.pump();
   }
   kill(m) { if (!m) return; m.userData.dead = true; const g = m.geometry; if (g.index === this.index) g.index = null; if (g.isInstancedBufferGeometry) { g.index = null; for (const k of ['position', 'normal', 'aK']) delete g.attributes[k]; } this.dying.push(m); }
-  dropTile(t) { for (const m of t.meshes) this.kill(m); for (const m of t.chunks.values()) this.kill(m); for (const [c, m] of t.cells) { this.kill(m); this.swap(t, c, 0); } for (const e of t.trees) this.kill(e.m); this.onDrop?.(t); this.tiles.delete(t.key); }
+  dropTile(t) { for (const m of t.meshes) this.kill(m); for (const m of t.chunks.values()) this.kill(m); for (const [c, m] of t.cells) { this.kill(m); this.swap(t, c, 0); } for (const e of t.trees) this.kill(e.m); this.onDrop?.(t); this.tiles.delete(t.key); if (this.owns(t)) { const i = (t.x & 7) + (t.z & 7) * 8; this.owner.delete(i); for (const o of this.tiles.values()) if ((o.x & 7) + (o.z & 7) * 8 === i) this.claim(o); } }
   boxDist(x, z, s, c) { return Math.hypot(Math.max(x - c.x, 0, c.x - x - s), Math.max(z - c.z, 0, c.z - z - s)); }
   tileDist(x, z, c) { return this.boxDist(x * TILE, z * TILE, TILE, c); }
 
