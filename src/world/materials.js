@@ -23,7 +23,13 @@ export function patch(mat, o) {
     Object.assign(s.uniforms, U, o.uniforms || {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMMON}${NOISE}${CAST}\nvarying float vSun; varying vec3 vW; ${o.vPars || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vNormal || ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vBody || ''}\n{ vW=(modelMatrix*vec4(transformed,1.)).xyz+uOrg; vSun=${o.noCast ? '1.' : (o.castAt ? `sunVis(${o.castAt})` : 'sunVis(vW)')}; }`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vBody || ''}\n{
+#ifdef USE_INSTANCING
+ vW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz+uOrg;
+#else
+ vW=(modelMatrix*vec4(transformed,1.)).xyz+uOrg;
+#endif
+ vSun=${o.noCast ? '1.' : (o.castAt ? `sunVis(${o.castAt})` : 'sunVis(vW)')}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}${NOISE}\nvarying float vSun; varying vec3 vW; ${o.fPars || ''}`)
       .replace('#include <color_fragment>', o.fColor || '#include <color_fragment>')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}`)
@@ -93,9 +99,11 @@ const BLD_V = `attribute vec4 aP, aA, aB, aC; uniform sampler2D uBld, uCells;`;
 const BLD_GONE = (far) => `
   ivec2 bT=ivec2(floor((modelMatrix[3].xz+uOrg.xz+65.)/2048.)); int bI=((bT.x&7)+(bT.y&7)*8)*16384+int(aP.w+.5); float bS=texelFetch(uBld,ivec2(bI&1023,bI>>10),0).r; bool gone=bS>.99;
   ${far ? 'int bC=int(aC.w+.5); if(texelFetch(uCells,ivec2((bT.x*8+(bC&7))&63,(bT.y*8+(bC>>3))&63),0).r>.5) gone=true;' : ''} if(gone) transformed=vec3(0.);`;
+// a building coming down: it drops into the ground, breaks up floor by floor and leans away from the hit
+const SINK = '{ vec3 wp=transformed/30.; float k=uFall.x, h=wp.y-uFall.y; float jt=h21(floor(wp.xz*.4)+floor(h*.5)); transformed.y-=30.*(k*k*(uFall.z+4.)*(.75+.5*jt)); transformed.xz+=30.*(vec2(jt,h21(wp.zx*.7))-.5)*k*k*h*.35; transformed.xz+=30.*uLean*h*k*k*.35; }';
 const buildingMaterial = (far, sink) => patch(lambert({}), {
   key: 'bld' + (far ? 'f' : 'n') + (sink ? 's' : ''), vBody: `${sink ? '' : BLD_GONE(far)}
-  ${sink ? 'float bS=1.; { vec3 wp=transformed/30.; float k=uFall.x, h=wp.y-uFall.y; float jt=h21(floor(wp.xz*.4)+floor(h*.5)); transformed.y-=30.*(k*k*(uFall.z+4.)*(.75+.5*jt)); transformed.xz+=30.*(vec2(jt,h21(wp.zx*.7))-.5)*k*k*h*.35; transformed.xz+=30.*uLean*h*k*k*.35; }' : ''}
+  ${sink ? 'float bS=uFall.w; '+SINK : ''}
   int ty=int(aB.a+.5); vA=aA/32.; vB=aB; vC=vec4(aC.xyz,bS); float L=vA.z, H=vA.w;
   // spread whole windows and whole floors over the wall so nothing is cut off at a corner
   float pw=ty==1?3.3:ty==2?4.4:ty==3?1.6:ty==4?7.5:ty==5?7.5:ty==6?3.4:ty==7?3.7:ty==8?3.2:4.4, fh=ty==1?2.75:ty==2?3.5:ty==3?3.9:ty==4?60.:ty==5?3.1:ty==6?4.:ty==7?3.:ty==8?3.7:4.6, g0=ty==2?4.:ty==3?5.:ty==6?4.6:ty==8?4.6:fh;
@@ -146,15 +154,18 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
   else if(ty==26){ float g=step(.5,fract(h/.22))*step(.15,h)*step(h,H-.2)*step(.12,u)*step(u,L-.12)*step(.01,H); c*=1.-.35*g*smoothstep(130.,40.,dist); }
   else if(ty==27){ float b=max(step(.72,fract(u/.24)),step(.90,h)); c=mix(vec3(.30,.27,.26),c,mix(b,.6,smoothstep(30.,90.,dist))); }
   else if(ty==28){ float f=smoothstep(.06,.02,abs(fract(h/.56)-.5)*.56-.23); vec2 q=vec2(fract(u/.8)*.8,fract(h/.56)*.56); c*=1.-.14*bx(q,vec4(.08,.08,.72,.48),vec2(fwidth(u)+.01)); c*=1.-.3*smoothstep(.4,0.,h); }
-  float so=vC.w<.99?vC.w:0.; if(so>.01){ float n=vn(vW.xz*.35+vW.y*.3)*.6+vn(vW.xz*1.3-vW.y)*.4; c=mix(c,vec3(.035,.028,.026),smoothstep(1.-so*1.35,1.25-so*1.1,n)*.9); emi*=1.-so; emi+=vec3(1.6,.42,.08)*smoothstep(.72,.95,n+so*.35-.12)*so*(.6+.4*sin(uTime*7.+vW.x)); }
+  // burnt patches grow with the damage, their edges glow
+  float so=vC.w<.99?vC.w:0.; if(so>.01){ vec3 nw=normalize(vNw); vec2 q=abs(nw.y)>.7?vW.xz:vec2(dot(vW.xz,normalize(vec2(-nw.z,nw.x)+1e-5)),vW.y*.6); q+=floor(sd*31.)*7.; float n=vn(q*.13)*.52+vn(q*.41+5.)*.31+vn(q*1.5)*.17, t=.86-so*.62, e=n-t; c=mix(c,vec3(.040,.031,.030)+c*.10,smoothstep(-.03,.05,e)*.93); c*=1.-.35*so*smoothstep(-.22,-.02,e);
+    float gw=smoothstep(-.012,.004,e)*smoothstep(.045,.012,e)*smoothstep(.16,.5,so); emi*=1.-so; emi+=vec3(2.1,.62,.10)*gw*(.65+.35*sin(uTime*5.+q.x*1.7+q.y)); }
   c=mix(c,vec3(.86,.89,.97),snow); diffuseColor.rgb=c;`,
   fLight: 'reflectedLight.indirectDiffuse+=emi;',
 });
 export const buildingFar = buildingMaterial(true), buildingNear = buildingMaterial(false);
-export const fallU = { uFall: { value: new THREE.Vector4() }, uLean: { value: new THREE.Vector2() } };
 export const fallingMat = () => { const u = { uFall: { value: new THREE.Vector4() }, uLean: { value: new THREE.Vector2() } }, m = buildingMaterial(false, u); m.userData.u = u; return m; };
 const bldDepth = (far) => { const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uOrg; ${BLD_V}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BLD_GONE(far)); }; d.customProgramCacheKey = () => 'blddepth' + far; return d; };
 export const buildingFarDepth = bldDepth(true), buildingNearDepth = bldDepth(false);
+
+export const fallingDepth = (u) => { const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uFall; uniform vec2 uLean; float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SINK); }; d.customProgramCacheKey = () => 'blddepths'; return d; };
 
 export const waterMat = patch(lambert({}), {
   key: 'water',
@@ -195,6 +206,8 @@ export function treeMaterial(sp, lod) {
   d.customProgramCacheKey = () => 'treedepth';
   return [m, d];
 }
+
+export const fallenTree = (sp) => patch(lambert({ side: sp ? THREE.FrontSide : THREE.DoubleSide }), { key: 'log' + sp, vPars: 'attribute vec3 aC; attribute float aK; varying vec3 vTC; varying float vK;', vBody: 'vK=aK; vTC=aC;', fPars: 'varying vec3 vTC; varying float vK;', fColor: TREE_F(sp) }); // the same tree, lying down
 
 export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   key: 'grass', noCast: true,

@@ -68,7 +68,7 @@ export class World {
   }
   *tile(q, r) {
     const { x, z } = q.msg, t = { key: q.key, x, z, wx: x * TILE, wz: z * TILE, meshes: [], lines: r.lines, bld: r.bld, gr: r.gr, gb: r.gb, cover: r.cover, signals: r.signals, lamps: r.roads.lamps, small: r.small, trees: [], chunks: new Map(), cells: new Map(), cellN: new Uint16Array(64), used: this.frame };
-    for (const c of r.bld.cell) t.cellN[c]++; bldState.fill(0, bldSlot(x, z, 0), bldSlot(x, z, 16384)); const g = this.gone.get(q.key); if (g) for (const [i, v] of g) bldState[bldSlot(x, z, i)] = v; this.soot = true;
+    for (const c of r.bld.cell) t.cellN[c]++; bldState.fill(0, bldSlot(x, z, 0), bldSlot(x, z, 16384)); for (let i = 0; i < 16; i++) this.touch(bldSlot(x, z, i * 1024), 1024); const g = this.gone.get(q.key); if (g) for (const [i, v] of g) bldState[bldSlot(x, z, i)] = v;
     this.tiles.set(q.key, t); this.onTile?.(t); yield;
     const put = (d, mat, o, k) => { if (!d) return null; const m = this.add(this.mesh(d, mat, o), t.wx, t.wz, 0, 1, d.pos.length * 10); m.userData.r = k; t.meshes.push(m); return m; };
     t.roadMajor = r.roads.major; t.roadAll = r.roads.mesh?.idx.length || 0; t.road = put(r.roads.mesh, roadMat, 4, 'road'); yield; put(r.water, waterMat, 6, 'water'); if (r.big) { t.big = this.buildings(r.big, t, false); t.meshes.push(t.big); } yield;
@@ -85,9 +85,10 @@ export class World {
   swap(t, c, v) { cellState[((t.x * 8 + (c & 7)) & 63) + ((t.z * 8 + (c >> 3)) & 63) * 64] = v; U.uCells.value.needsUpdate = true; }
 
   // ---- damage. Zero is untouched, 255 is gone. Remembered when the tile is unloaded.
-  mark(t, i, v) { const k = bldSlot(t.x, t.z, i); if (bldState[k] >= v) return; bldState[k] = v; this.soot = true; let g = this.gone.get(t.key); if (!g) this.gone.set(t.key, g = new Map()); g.set(i, v); }
+  mark(t, i, v) { const k = bldSlot(t.x, t.z, i); if (bldState[k] >= v) return; bldState[k] = v; this.touch(k, 1); let g = this.gone.get(t.key); if (!g) this.gone.set(t.key, g = new Map()); g.set(i, v); }
+  touch(k, n) { const u = U.uBld.value; if (u.updateRanges.length < 220) u.addUpdateRange(k * 4, n * 4); else this.sootAll = true; this.soot = true; } // three.js counts four numbers per pixel here, this texture has one
   state(t, i) { return bldState[bldSlot(t.x, t.z, i)]; }
-  restore() { this.gone.clear(); bldState.fill(0); this.soot = true; for (const t of this.tiles.values()) for (const e of t.trees) if (e.d.was) { e.d.aT.array.set(e.d.was); e.d.was = null; e.d.aT.needsUpdate = true; } }
+  restore() { this.gone.clear(); bldState.fill(0); this.soot = this.sootAll = true; for (const t of this.tiles.values()) for (const e of t.trees) if (e.d.was) { e.d.aT.array.set(e.d.was); e.d.was = null; e.d.aT.needsUpdate = true; } }
   setOrigin(x, y, z) { this.origin.set(x, y, z); U.uOrg.value.copy(this.origin); this.ver++; for (const m of this.group.children) this.place(m); }
 
   // ---- per frame ----
@@ -97,7 +98,7 @@ export class World {
     if (this.upload.length > 1) this.upload.sort((a, b) => a.q.pr - b.q.pr);
     do { if (!this.job) { const u = this.upload.shift(); if (!u) break; this.pending.delete(u.q.key); this.job = this[u.q.msg.type](u.q, u.r); } if (this.job.next().done) this.job = null; } while (performance.now() - t0 < lim);
     let left = loading ? 3e7 : 1.6e6; while (this.fresh.length && left > 0) { const m = this.fresh.shift(), g = m.geometry; if (m.userData.dead) continue; left -= m.userData.bytes + 2e4; g.setDrawRange(0, 0); if (g.isInstancedBufferGeometry) { m.userData.count = g.instanceCount; g.instanceCount = 0; } m.frustumCulled = false; this.primed.push(m); } // sent to the card this frame, drawn from the next
-    if (this.soot) { this.soot = false; U.uBld.value.needsUpdate = true; }
+    if (this.soot) { if (this.sootAll) U.uBld.value.clearUpdateRanges(); this.soot = this.sootAll = false; U.uBld.value.needsUpdate = true; }
     if (this.frame % 6 === 1 || ch && this.frame % 2) this.select(cam); const k = this.group.children; k.length = 0; for (const m of this.shown) { if (m.userData.v !== this.ver) this.place(m); k.push(m); } for (const m of this.primed) { if (m.userData.v !== this.ver) this.place(m); k.push(m); }
     for (let i = 0; i < Math.min(this.dying.length, 1 + (this.dying.length >> 6)); i++) this.dying.pop().geometry.dispose(); // a few per frame, freeing memory costs time too
   }

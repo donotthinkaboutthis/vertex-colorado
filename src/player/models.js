@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Part, hex, PAINT, heroMaterial } from './build.js';
 const W = hex('#f1ece2'), DK = hex('#26262b'), MID = hex('#55565e'), STEEL = hex('#8b8d95'), CHR = hex('#d9dbe0'), GLASS = hex('#1c2a36'), RUB = hex('#1d1c1f'), GRY = hex('#8d949c'), GR2 = hex('#767d86'), GR3 = hex('#a3a9af'), GOLD = hex('#b8893a'), RED = hex('#a01b16'), LAMP = hex('#fff2d0');
-const mat = heroMaterial();
+export const mat = heroMaterial();
 class Form {
   constructor() { this.root = new THREE.Group(); this.parts = []; this.joints = {}; }
   joint(name, parent, x, y, z) { const j = new THREE.Object3D(); j.position.set(x, y, z); (parent ? this.joints[parent] : this.root).add(j); this.joints[name] = j; j.userData.home = j.position.clone(); return j; }

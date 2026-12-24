@@ -8,8 +8,9 @@ import { S, setTime } from './render/sky.js';
 export class Engine {
   constructor(canvas, quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, logarithmicDepthBuffer: false });
-    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.info.autoReset = false;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .6, 260000); this.abs = new THREE.Vector3(); // absolute camera position
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.info.autoReset = false; this.renderer.setClearColor(0, 0);
+    // over holds smoke, fire, beams and other see-through effects, drawn after the haze
+    this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .6, 260000); this.abs = new THREE.Vector3(); // absolute camera position
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .25; this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.hemi);
     this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.scale = 1; this.setQuality(quality); this.shadowR = 130;
@@ -27,7 +28,7 @@ export class Engine {
     const tx = 2 * R / sh.mapSize.x, L = S.light, r = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), up = new THREE.Vector3().crossVectors(L, r); // snap to texels so edges do not crawl
     const abs = focus, a = abs.dot(r), b = abs.dot(up); f.addScaledVector(r, Math.round(a / tx) * tx - a).addScaledVector(up, Math.round(b / tx) * tx - b);
     this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(L, 700); this.sun.target.updateMatrixWorld();
-    this.renderer.info.reset(); this.post.render(this.scene, this.cam, this.abs);
+    this.renderer.info.reset(); this.post.render(this.scene, this.cam, this.abs, this.over);
   }
 }
 export { S, setTime, U };
