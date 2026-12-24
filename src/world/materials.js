@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.5, .3, .5) }, uSnow: { value: 3650 }, uAutumn: { value: .5 }, uNight: { value: 0 },
   uOrg: { value: new THREE.Vector3() }, uHeight: { value: null }, uCast: { value: 1 }, uCam: { value: new THREE.Vector3() }, uSkyA: { value: new THREE.Color() }, uSkyB: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
-  uFocus: { value: new THREE.Vector3() }, uGrass: { value: null }, uGrassO: { value: new THREE.Vector2() },
+  uFocus: { value: new THREE.Vector3() }, uGrass: { value: null }, uGrassO: { value: new THREE.Vector3() },
 };
 const NOISE = `
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -27,7 +27,8 @@ export function patch(mat, o) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}${NOISE}\nvarying float vSun; varying vec3 vW; ${o.fPars || ''}`)
       .replace('#include <color_fragment>', o.fColor || '#include <color_fragment>')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse*=vSun; ${o.fLight || ''}`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'};`))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${o.fLight || ''}`)
       .replace('#include <emissivemap_fragment>', o.fEmissive || '');
   };
   mat.customProgramCacheKey = () => o.key;
@@ -78,7 +79,7 @@ export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor:
   else if(k<17.5){ c=lin(vec3(.80,.74,.64)); if(vA.z>50.){ float l=smoothstep(.5,.35,abs(abs(u)-hw*0.-2.6)); glowT=l*step(.25,fract(v/9.)); } else { c*=vA.z<1.4?.55:1.; } glowT+=.16; }
   else c=lin(vec3(.62,.60,.58));
   diffuseColor.rgb=c;`,
-  fLight: 'reflectedLight.indirectDiffuse+=lin(vec3(1.,.82,.55))*glowT*1.6; if(vB.x>16.5&&vB.x<17.5) reflectedLight.directDiffuse*=.0;',
+  fLight: 'reflectedLight.indirectDiffuse+=lin(vec3(1.,.82,.55))*glowT*1.6; ', sunK: '(vB.x>16.5&&vB.x<17.5?0.:vSun)',
 });
 
 export const buildingMat = patch(lambert({}), {
@@ -145,15 +146,15 @@ export function treeMaterial(sp, lod) {
 
 export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   key: 'grass', noCast: true,
-  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec2 uGrassO; varying float vT; varying vec3 vGC;`,
+  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec3 uGrassO; varying float vT; varying vec3 vGC;`,
   vNormal: 'objectNormal=vec3(0.,1.,0.);',
   vBody: `
   const float SP=96.; vec2 c=uFocus.xz, w=aG.xy*SP; w+=floor((c-w)/SP+.5)*SP; // world position that wraps around the player
-  vec2 gu=(w-uGrassO)/128.; vec4 g=texture2D(uGrass,gu); float d=length(w-c), k=g.g*smoothstep(46.,30.,d)*step(aG.w,g.g*1.2);
+  vec2 gu=(w-uGrassO.xy)/128.; vec4 g=texture2D(uGrass,gu); if(gu.x<0.||gu.y<0.||gu.x>1.||gu.y>1.) g.g=0.; float d=length(w-c), k=g.g*smoothstep(46.,30.,d)*step(aG.w,g.g*1.2);
   float an=aG.z*6.2832; vec3 q=position*vec3(1.,.6+aG.w*.8,1.)*k; q.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz;
   float wv=vn(w*.07+uTime*.55)*.8+sin(uTime*2.+w.x*.5)*.12; q.xz+=vec2(.8,.45)*wv*position.y*position.y*.5*k;
   vec2 away=w-c; float pr=smoothstep(3.2,.6,length(away)); q.y*=1.-.75*pr; q.xz+=normalize(away+.001)*pr*position.y*.5;
-  transformed=vec3(w.x-uOrg.x,g.r-uOrg.y,w.y-uOrg.z)+q; vT=position.y; vGC=vec3(g.b,vn(w*.05),aG.w);`,
+  transformed=vec3(w.x-uOrg.x,g.r+(uGrassO.z-uOrg.y),w.y-uOrg.z)+q; vT=position.y; vGC=vec3(g.b,vn(w*.05),aG.w);`,
   fPars: 'varying float vT; varying vec3 vGC;',
   fNormal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
   fColor: `vec3 a=mix(lin(vec3(.52,.52,.24)),lin(vec3(.80,.66,.30)),vGC.y), b=mix(a,lin(vec3(.92,.62,.24)),uAutumn*.8); b=mix(b,lin(vec3(.44,.58,.24)),vGC.x);

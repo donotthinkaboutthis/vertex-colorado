@@ -143,14 +143,26 @@ export class World {
   coverAt(x, z) { const t = this.tileAt(x, z); return t ? t.cover[Math.round((z - t.wz) / STEP) * V + Math.round((x - t.wx) / STEP)] : C.grass; }
   // Best road under a point. yRef picks the right deck where roads cross.
   roadAt(x, z, yRef, extra = 0) {
-    const t = this.tileAt(x, z); if (!t) return null; const lx = x - t.wx, lz = z - t.wz, cell = t.gr[Math.min(31, Math.floor(lz / 64)) * 32 + Math.min(31, Math.floor(lx / 64))], L = t.lines, p = L.pts; let best = null, bs = 1e9;
-    for (let c = 0; c < cell.length; c += 2) {
-      const i = cell[c], kd = L.kind[i]; if (kd === 11 || kd === 14) continue; const a = cell[c + 1] * 3, ex = p[a + 3] - p[a], ez = p[a + 5] - p[a + 2], LL = ex * ex + ez * ez || 1e-6; let f = ((lx - p[a]) * ex + (lz - p[a + 2]) * ez) / LL; f = f < 0 ? 0 : f > 1 ? 1 : f;
-      const dx = lx - p[a] - ex * f, dz = lz - p[a + 2] - ez * f, d = Math.hypot(dx, dz), hw = roadWidth(kd, L.flags[i]) / 2; if (d > hw + extra) continue;
-      const y = p[a + 1] + (p[a + 4] - p[a + 1]) * f; if (y > yRef + 2.6) continue; const s = Math.abs(yRef - y) + Math.max(0, d - hw) * 2 + kd * .05; if (s < bs) { bs = s; const l = Math.sqrt(LL); best = { y: y + .07 + .012 * (10 - Math.min(kd, 10)), kind: kd, flags: L.flags[i], name: L.names[L.name[i]], d, dx: ex / l, dz: ez / l, side: (dx * -ez + dz * ex) / l, i, t }; }
+    let best = null, bs = 1e9; const seen = [];
+    for (const [a, b] of [[0, 0], [-10, 0], [10, 0], [0, -10], [0, 10]]) { // roads can lie just over a tile border
+      const t = this.tileAt(x + a, z + b); if (!t || seen.includes(t)) continue; seen.push(t);
+      const lx = x - t.wx, lz = z - t.wz, ci = (v) => Math.max(0, Math.min(31, Math.floor(v / 64))), cell = t.gr[ci(lz) * 32 + ci(lx)], L = t.lines, p = L.pts;
+      for (let c = 0; c < cell.length; c += 2) {
+        const i = cell[c], kd = L.kind[i]; if (kd === 11 || kd === 14) continue; const k = cell[c + 1] * 3, ex = p[k + 3] - p[k], ez = p[k + 5] - p[k + 2], LL = ex * ex + ez * ez || 1e-6; let f = ((lx - p[k]) * ex + (lz - p[k + 2]) * ez) / LL; f = f < 0 ? 0 : f > 1 ? 1 : f;
+        const dx = lx - p[k] - ex * f, dz = lz - p[k + 2] - ez * f, d = Math.hypot(dx, dz), hw = roadWidth(kd, L.flags[i]) / 2; if (d > hw + extra) continue;
+        const y = p[k + 1] + (p[k + 4] - p[k + 1]) * f; if (y > yRef + 2.6) continue; const s = Math.abs(yRef - y) + Math.max(0, d - hw) * 2 + kd * .05; if (s >= bs) continue;
+        bs = s; const l = Math.sqrt(LL); best = { y: y + .07 + .012 * (10 - Math.min(kd, 10)), kind: kd, flags: L.flags[i], name: L.names[L.name[i]], d, hw, dx: ex / l, dz: ez / l, cx: x - dx, cz: z - dz, i, t };
+      }
     }
     return best;
   }
+  // Ground for a body at height y: decks, tunnels, roads, then terrain
+  surface(x, z, y, out = {}) {
+    const g = this.heightAt(x, z), r = this.roadAt(x, z, y); out.road = r; out.terrain = g; out.y = g;
+    if (r) { if (r.flags & (BRIDGE | TUNNEL)) out.y = r.flags & TUNNEL || r.y > g || y < g - 3 ? r.y : g; else if (Math.abs(r.y - g) < 3) out.y = Math.max(r.y, Math.min(g, r.y + .12)); }
+    return out;
+  }
+  sunAt(p, L) { let v = 1, s = 420; const h = Math.hypot(L.x, L.z), t = L.y / Math.max(h, .001); for (let i = 0; i < 13; i++) { const over = (this.coarseAt(p.x + L.x / h * s, p.z + L.z / h * s) - (p.y + t * s + 25)) / (s * .03 + 22); v = Math.min(v, 1 - Math.max(0, Math.min(1, over))); s *= 1.36; } return v; }
   buildingAt(x, z, r, cb) { // cb(index, tile, pushX, pushZ, depth)
     const t = this.tileAt(x, z); if (!t) return; const lx = x - t.wx, lz = z - t.wz, list = t.gb[Math.min(31, Math.floor(lz / 64)) * 32 + Math.min(31, Math.floor(lx / 64))], f = t.bld.feet;
     for (const i of list) { const a = t.bld.off[i], b = t.bld.off[i + 1]; let inside = false, bd = 1e9, nx = 0, nz = 0; for (let k = a, q = b - 1; k < b; q = k++) { const ax = f[q * 2], az = f[q * 2 + 1], bx = f[k * 2], bz = f[k * 2 + 1]; if (az > lz !== bz > lz && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside; const ex = bx - ax, ez = bz - az, g = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))), dx = lx - ax - ex * g, dz = lz - az - ez * g, d = Math.hypot(dx, dz); if (d < bd) { bd = d; nx = dx / (d || 1); nz = dz / (d || 1); } } if (inside) cb(i, t, -nx, -nz, bd + r); else if (bd < r) cb(i, t, nx, nz, r - bd); }
