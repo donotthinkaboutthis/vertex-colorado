@@ -13,11 +13,11 @@
   <div id="rad" class="hud"><button id="radb"><b></b><span></span></button></div>
   <div id="mini" class="hud"><canvas aria-label="Minimap"></canvas></div>
   <div id="speed" class="hud"><b>0</b><i>mph</i><div></div></div>
-  <div id="forms" class="hud"><button data-f="mech"><kbd>1</kbd>Mech</button><button data-f="car"><kbd>2</kbd>Mustang</button><button data-f="jet"><kbd>3</kbd>F-35</button></div>
+  <div id="forms" class="hud"><button data-f="mech"><kbd>1</kbd><kbd class="g">LB</kbd>Mech</button><button data-f="car"><kbd>2</kbd><kbd class="g">X</kbd>Mustang</button><button data-f="jet"><kbd>3</kbd><kbd class="g">Y</kbd>F-35</button></div>
   <div id="toast" class="hud hide"><b></b><span></span></div>
   <div id="tip" class="hud hide"></div>
 </div>
-<div id="map" class="sheet hide"><canvas></canvas><div class="bar"><b>Click anywhere to travel there</b><span></span></div><button class="x">Close</button></div>
+<div id="map" class="sheet hide"><canvas></canvas><div class="cross" aria-hidden="true"><i></i><span></span></div><div class="bar"><b>Click anywhere to travel there</b><span></span></div><button class="x">Close</button></div>
 <div id="radio" class="sheet hide"><div class="in"><h2>Radio</h2><div class="list"></div><label style="display:grid;gap:4px;font-size:14px;margin-top:10px">Radio volume<input type="range" min="0" max="1" step=".01" value=".6" style="width:100%"></label></div></div>
 <div id="menu" class="sheet"><div class="in">
   <h1>Vertex<br>Colorado</h1>
@@ -31,8 +31,11 @@
     <label>Sound effects<input id="vol" type="range" min="0" max="1" step=".01"></label>
     <div style="font-size:14px;display:grid;gap:6px">Paint<div class="sw"></div></div>
   </div>
-  <h2>Controls</h2>
+  <h2>Keyboard and mouse</h2>
   <div class="keys"><b>1, 2, 3 or F</b><span>Transform: mech, Mustang, F-35</span><b>W A S D</b><span>Move and steer. In the air, W and S set the throttle, A and D bank</span><b>Shift</b><span>Boost, sprint, afterburner</span><b>Space, C</b><span>Mech jump jets, handbrake, climb. C dives</span><b>Mouse</b><span>Click the game to look around, scroll to zoom</span><b>M, R, V</b><span>Map and travel, radio, camera. Q and E change station</span><b>T, P, Esc</b><span>Move time forward, photo mode, menu</span></div>
+  <h2>Xbox controller</h2>
+  <div class="keys"><b>LB, X, Y</b><span>Transform: mech, Mustang, F-35</span><b>Left stick</b><span>Walk, steer, fly</span><b>RT, LT</b><span>Gas and brake. In the air, throttle up and down. RT sprints as the mech</span><b>A, B</b><span>Mech jump jets, handbrake, climb. B dives, or sounds the horn on the ground</span><b>RB</b><span>Boost, sprint, afterburner</span><b>Right stick</b><span>Look around. Press it to change camera</span><b>D-pad</b><span>Left and right change station, down opens the radio, up moves time forward</span><b>View, Menu</b><span>Map and travel, menu</span></div>
+  <div class="row"><label class="ck"><input id="rumble" type="checkbox">Vibration</label><label class="ck"><input id="invert" type="checkbox">Push the stick up to climb in the F-35</label></div>
   <p class="cred">Roads, buildings, trees and lifts: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> and <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, ODbL. Elevation: USGS 3DEP via AWS Terrain Tiles. Land cover: © ESA WorldCover 2021, contains modified Copernicus Sentinel data, CC BY 4.0. Radio streams belong to their stations. Fan project, not affiliated with Ford or Lockheed Martin.</p>
 </div></div>
 <div id="fade" class="hide"></div>

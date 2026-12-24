@@ -25,7 +25,23 @@ Needs Node 20 or newer and a browser with WebGL2. `npm run build` writes the sit
 | V, T, H, P | Camera, time of day, horn, photo |
 | Esc | Menu |
 
-A gamepad works too.
+### Xbox controller
+
+Plug in or pair the controller, then press any button.
+
+| Control | Action |
+| --- | --- |
+| LB, X, Y | Mech, Mustang, F-35 |
+| Left stick | Walk, steer, fly |
+| RT, LT | Gas and brake, jet throttle. RT sprints as the mech |
+| A | Jump jets, handbrake, climb |
+| B | Dive (F-35), horn, back |
+| RB | Boost, sprint, afterburner |
+| Right stick | Look. Press to change camera |
+| D-pad | Station left and right, radio down, time forward up |
+| View, Menu | Map and travel, menu |
+
+Vibration and flight stick direction are in the menu.
 
 ## Hosting
 
