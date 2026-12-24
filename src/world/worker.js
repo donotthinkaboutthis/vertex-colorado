@@ -255,7 +255,7 @@ function buildingMeshes(t) {
     let lo = 1e9, hi = -1e9; const cl = (v) => Math.min(TILE, Math.max(0, v));
     for (let i = 0; i < n; i++) { const g = ground(t, cl(p[i * 2]), cl(p[i * 2 + 1])); lo = Math.min(lo, g); hi = Math.max(hi, g); }
     const s = hash2(t.tx * 977 + q, t.tz * 631 + q * 3), s2 = hash2(q * 5 + 1, t.tx * 7 + t.tz), alt = lo > 2150, over = under(p, n); if (over > 0) lo = Math.max(lo, over + 6.8);
-    const H = Math.hypot(t.tx * TILE + p[0] - RRX, t.tz * TILE + p[1] - RRZ) < 700 ? Math.min(b.h, 5) : b.h, y0 = over > 0 ? lo : lo - .6, y1 = Math.max((lo + hi) / 2 + H, hi + 2);
+    const H = Math.hypot(t.tx * TILE + p[0] - RRX, t.tz * TILE + p[1] - RRZ) < 1200 ? Math.min(b.h, 5) : b.h, y0 = over > 0 ? lo : lo - .6, y1 = H < b.h || hi - lo > 14 ? lo + H + 1 : Math.max((lo + hi) / 2 + H, hi + 2);
     feet.push(...p); off.push(feet.length / 2); base.push(lo); top.push(y1);
     const isBig = H > 11 || A > 700, M = isBig ? big : small; let col, ty = 1;
     const pick = (a, r) => a[Math.floor(r * a.length)];

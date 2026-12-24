@@ -50,7 +50,7 @@ export class Player {
 
   // ---- driving -------------------------------------------------------------
   car(dt, k) {
-    const s = this.w.surface(this.pos.x, this.pos.z, this.pos.y + .4, this.surf), roof = this.walls(1.15, 1.3, .25), gy = Math.max(s.y, roof), on = this.pos.y <= gy + .09, rd = s.road && s.road.kind <= 8;
+    const s = this.w.surface(this.pos.x, this.pos.z, this.pos.y + .4, this.surf), roof = this.walls(1.15, 1.3, .25), gy = Math.max(s.y, roof), on = this.pos.y <= gy + (this.grounded && this.vel.y < 9 ? .28 : .09), rd = s.road && s.road.kind <= 8;
     this.grounded = on; const F = _a.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)), R = _b.set(-F.z, 0, F.x); let v = this.vel.x * F.x + this.vel.z * F.z, l = this.vel.x * R.x + this.vel.z * R.z;
     this.steer = damp(this.steer, k.x, 5.5, dt);
     if (on) {
@@ -60,7 +60,7 @@ export class Player {
       const N = this.normal(); this.up.lerp(N, 1 - Math.exp(-14 * dt)).normalize(); v += (N.x * F.x + N.z * F.z) * 9.8 * dt * .75;
       const turn = this.steer * clamp(v / 9, -1, 1) * (1.55 / (1 + Math.abs(v) * .030)) * (k.brake && Math.abs(v) > 8 ? 1.55 : 1); this.yaw -= turn * dt; l += turn * v * dt * .55; l *= Math.exp(-grip * dt); // the tail slides a little, then catches
       F.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); R.set(-F.z, 0, F.x); this.vel.x = F.x * v + R.x * l; this.vel.z = F.z * v + R.z * l;
-      this.slip = Math.abs(l); const climb = (gy - this.pos.y) / dt; if (this.vel.y < -7) { this.squash = Math.min(.22, -this.vel.y * .012); this.cam.shake = Math.min(.5, -this.vel.y * .02); this.audio?.thud(-this.vel.y); this.fx.dust(this.pos, 10, rd); } this.vel.y = clamp(climb, -30, 26) * .92; this.pos.y = gy; this.air = 0;
+      this.slip = Math.abs(l); const climb = -(N.x * this.vel.x + N.z * this.vel.z) / Math.max(.3, N.y); if (this.vel.y < -7) { this.squash = Math.min(.22, -this.vel.y * .012); this.cam.shake = Math.min(.5, -this.vel.y * .02); this.audio?.thud(-this.vel.y); this.fx.dust(this.pos, 10, rd); } this.vel.y = clamp(climb, -30, 18); this.pos.y = gy; this.air = 0;
       if (this.slip > 2.2 && Math.random() < .5) this.fx.tyre(this, rd); else if (!rd && Math.abs(v) > 7 && Math.random() < .5) this.fx.tyre(this, false);
     } else { this.vel.y -= 13 * dt; this.air += dt; this.slip = 0; this.yaw -= this.steer * dt * .7; this.up.lerp(_c.set(0, 1, 0), dt * .8).normalize(); }
     this.spin += v * dt / .335; this.vf = v; this.pos.addScaledVector(this.vel, dt); this.tunnelWalls();

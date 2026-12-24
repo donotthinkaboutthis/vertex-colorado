@@ -33,12 +33,12 @@ export const paintU = { uPaint: { value: new THREE.Color('#c22a22') }, uHead: { 
 // PAINT marks panels that take the player's chosen colour. Glow codes: 1 headlight, 2 brake, 3 jet, 4 eye
 export const PAINT = [1, 0, 1];
 export function heroMaterial() {
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: false, specular: 0x6a625c, shininess: 46 });
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: false, specular: 0x4a4440, shininess: 46 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, paintU);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vG; varying vec3 vWN; varying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=aGlow; vWN=normalize(mat3(modelMatrix)*normal); vWP=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vG; varying vec3 vWN; varying vec3 vWP; uniform vec3 uPaint,uSkyA,uSkyB; uniform float uHead,uBrake,uJet,uSunK;')
-      .replace('#include <color_fragment>', 'vec3 hc=vColor.rgb; float gloss=.10; if(hc.r>.99&&hc.g<.01&&hc.b>.99){ hc=uPaint; gloss=.30; } diffuseColor.rgb=hc;')
+      .replace('#include <color_fragment>', 'vec3 hc=vColor.rgb; float gloss=.10; if(hc.r>.99&&hc.g<.01&&hc.b>.99){ hc=uPaint; gloss=.16; } diffuseColor.rgb=hc;')
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSunK;'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       vec3 V=normalize(vWP-cameraPosition), RR=reflect(V,normalize(vWN)); float fr=pow(1.-max(dot(-V,normalize(vWN)),0.),3.); reflectedLight.indirectDiffuse+=mix(uSkyB,uSkyA,smoothstep(-.1,.6,RR.y))*smoothstep(-.25,.2,RR.y)*(gloss*.35+fr*gloss*1.5);
