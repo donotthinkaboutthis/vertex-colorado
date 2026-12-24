@@ -39,7 +39,8 @@ const lambert = (p) => new THREE.MeshLambertMaterial(p);
 export const terrainMat = patch(lambert({ vertexColors: true }), {
   key: 'terrain',
   fColor: `
-  vec3 tc=lin(vColor.rgb); float sea=vColor.a, dist=length(vW-uCam);
+  vec4 vc=vColor; if(any(lessThan(vc,vec4(-.01)))||any(greaterThan(vc,vec4(.95,.95,.95,1.01)))) vc=vec4(.52,.48,.36,.4); // slivers in the distance can overshoot
+  vec3 tc=lin(vc.rgb); float sea=vc.a, dist=length(vW-uCam);
   float n1=vn(vW.xz*.33), n2=vn(vW.xz*.021);
   tc*=1.+(n1-.5)*.16*smoothstep(700.,60.,dist)+(n2-.5)*.18;
   vec3 gold=vec3(dot(tc,vec3(.3,.6,.1)))*vec3(1.9,1.12,.36); tc=mix(tc,gold,sea*uAutumn*(.55+.45*n2));
@@ -72,7 +73,7 @@ export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor:
     c=mix(c,vec3(.86,.89,.97),(k>5.5?.5:.14)*smoothstep(0.,200.,vW.y-uSnow)); }
   else if(k<9.5) c=lin(vec3(.68,.55,.40))*grit;
   else if(k<10.5){ c=lin(vec3(.44,.39,.36))*grit; c=mix(c,vec3(.10,.07,.05),step(abs(u),1.25)*step(.55,fract(v*1.6))*fade); c=mix(c,vec3(.45,.4,.38),ln(abs(u),.72,.1)); }
-  else if(k<11.5||(k>13.5&&k<14.5)){ float f=vn(vec2(u*.9,v*.35-uTime*1.4))*.6+vn(vec2(u*2.4,v*.9-uTime*2.3))*.4; c=mix(lin(vec3(.16,.62,.66)),lin(vec3(.42,.86,.82)),f); c=mix(c,vec3(.95),smoothstep(.70,.80,f)); }
+  else if(k<11.5||(k>13.5&&k<14.5)){ float f=vn(vec2(u*.9,v*.35-uTime*1.4))*.6+vn(vec2(u*2.4,v*.9-uTime*2.3))*.4; c=mix(lin(vec3(.16,.62,.66)),lin(vec3(.42,.86,.82)),f); c=mix(c,vec3(.95),smoothstep(.70,.80,f)); float ice=smoothstep(2700.,2350.,uSnow)*smoothstep(-100.,200.,vW.y-uSnow); c=mix(c,mix(vec3(.62,.74,.84),vec3(.84,.88,.96),smoothstep(.35,.6,f)),ice*.95); }
   else if(k<13.5){ c=asphalt*.95*grit; if(k<12.5) c=mix(c,white,max(ln(u,0.,.9)*dash(v,36.,60.),ln(abs(u),hw-2.,.9))*smoothstep(4000.,900.,dist)); else c=mix(c,yel,ln(u,0.,.3)*fade); }
   else if(k<15.5) c=lin(vec3(.74,.69,.63))*(.96+.08*vn(vW.xz*.8))*(1.-.12*ln(fract(v/3.),.5,.02)*fade);
   else if(k<16.5) c=lin(vec3(.72,.67,.61))*grit;

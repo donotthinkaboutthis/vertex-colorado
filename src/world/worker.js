@@ -56,10 +56,11 @@ function carve(H, W, ox, oz, step, list) {
 
 // ---- terrain nodes ---------------------------------------------------------
 // r, g, b, how much the season can tint it
-const COL = [[186, 160, 88, 1], [86, 92, 58, .35], [140, 134, 78, .8], [205, 172, 96, .9], [158, 150, 118, .3], [142, 126, 122, 0], [236, 238, 246, 0], [96, 122, 112, 0],
+const COL = [[186, 160, 88, 1], [86, 92, 58, .35], [140, 134, 78, .8], [205, 172, 96, .9], [168, 160, 122, .3], [156, 138, 126, 0], [236, 238, 246, 0], [96, 122, 112, 0],
   [126, 142, 84, .7], [158, 142, 98, .7], [158, 164, 88, .8], [122, 150, 74, .6], [84, 80, 84, 0], [170, 138, 104, .2], [118, 134, 76, .6], [190, 180, 168, 0]];
 const FAR = COL.map((c) => c.slice()); FAR[1] = [50, 72, 56, .1]; FAR[14] = [98, 116, 66, .5]; FAR[4] = [160, 148, 134, .2];
 
+const RRX = 108532, RRZ = 32706; // Red Rocks, where the hogback turns red
 function nodeGeometry(lv, H, W, cov, step, wx, wz, holes) {
   // H is W*W with a one cell margin so normals match across neighbours
   const S = 4 * V, nv = V * V + S, pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 4), out = new Float32Array(V * V);
@@ -71,7 +72,7 @@ function nodeGeometry(lv, H, W, cov, step, wx, wz, holes) {
     nor[k * 4] = nx * l * 127; nor[k * 4 + 1] = l * 127; nor[k * 4 + 2] = nz * l * 127;
     cov(i, j, tmp, pal);
     const slope = 1 - l, x = wx + i * step, z = wz + j * step;
-    let rk = (slope - .2) / .16; rk = rk < 0 ? 0 : rk > 1 ? 1 : rk; const R = pal[5];
+    let rk = (slope - .24) / .16; rk = rk < 0 ? 0 : rk > 1 ? 1 : rk; let R = pal[5]; const rr = Math.min(1, Math.max(0, 1.25 - Math.hypot((x - RRX) / 1300, (z - RRZ) / 4200))); if (rr > 0) { R = [R[0] + (176 - R[0]) * rr, R[1] + (100 - R[1]) * rr, R[2] + (72 - R[2]) * rr]; rk = Math.min(1, rk * (1 + rr) + rr * .35 * vnoise(x / 60, z / 90)); }
     const g = .9 + .2 * vnoise(x / 31, z / 31) + (lv < 2 ? .1 * (hash2(x, z) - .5) : 0) + .14 * (vnoise(x / 240, z / 240) - .5);
     for (let q = 0; q < 3; q++) col[k * 4 + q] = Math.min(255, (tmp[q] + (R[q] - tmp[q]) * rk) * g);
     col[k * 4 + 3] = tmp[3] * (1 - rk) * 255;
@@ -202,7 +203,7 @@ function roadMesh(t) {
       for (let q = 0; q + 1 < n; q++) { while (next < s + len[q]) { const f = (next - s) / len[q], x = p[q * 3] + (p[q * 3 + 3] - p[q * 3]) * f, z = p[q * 3 + 2] + (p[q * 3 + 5] - p[q * 3 + 2]) * f, y = p[q * 3 + 1] + (p[q * 3 + 4] - p[q * 3 + 1]) * f; if (x >= 0 && z >= 0 && x <= TILE && z <= TILE) { const g = ground(t, x, z); if (y - g > 3) box(x, g - 2, y - .9, z, m[q][0], m[q][1], .8, hw * .7, K.deck); } next += 32; } s += len[q]; }
     }
     if (r.flags & TUNNEL && k <= 7) {
-      const o = hw + .8, T = 6.2; strip(p, dirs, o, -.2, T, K.tunnel, true, 1); strip(p, dirs, -o, -.2, T, K.tunnel, false, 1);
+      const o = hw + .8, T = 6.2; for (const fl of [true, false]) { strip(p, dirs, o, -.2, T, K.tunnel, fl, 1); strip(p, dirs, -o, -.2, T, K.tunnel, fl, 1); }
       let a0, b0, s = 0;
       for (let q = 0; q < n; q++) { if (q) s += len[q - 1]; const [mx, mz, sc] = m[q], w = o * sc, y = p[q * 3 + 1] + T, a = M.v(p[q * 3] + mz * w, y, p[q * 3 + 2] - mx * w, 0, -1, 0, -o, s, 99, K.tunnel, 2, 0, 0), b = M.v(p[q * 3] - mz * w, y, p[q * 3 + 2] + mx * w, 0, -1, 0, o, s, 99, K.tunnel, 2, 0, 0); if (q) M.i.push(a0, a, b0, a, b, b0); a0 = a; b0 = b; }
       // portal faces where the tube meets open road
@@ -244,13 +245,17 @@ function buildingMeshes(t) {
     const v = [M.v(ax, y0, az, nx, 0, nz, 0, 0, seed, ...col, ty), M.v(bx, y0, bz, nx, 0, nz, L, 0, seed, ...col, ty), M.v(bx, y1, bz, nx, 0, nz, L, H, seed, ...col, ty), M.v(ax, y1, az, nx, 0, nz, 0, H, seed, ...col, ty)];
     M.i.push(v[0], v[1], v[2], v[0], v[2], v[3]);
   };
+  // buildings that real roads pass through (portals, skyways) are lifted clear of the traffic
+  const cellsR = new Map(); for (const r of t.roads) if (r.kind <= 6) for (let k = 0; k + 3 < r.pts.length; k += 3) { const P = r.pts, d = Math.hypot(P[k + 3] - P[k], P[k + 5] - P[k + 2]), m = Math.max(1, Math.ceil(d / 5)); for (let i = 0; i < m; i++) { const f = i / m, x = P[k] + (P[k + 3] - P[k]) * f, z = P[k + 2] + (P[k + 5] - P[k + 2]) * f, c = (z >> 5) * 64 + (x >> 5); let l = cellsR.get(c); if (!l) cellsR.set(c, l = []); l.push(x, P[k + 1] + (P[k + 4] - P[k + 1]) * f, z); } }
+  const under = (p, n) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, best = -1e9; for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); } for (let a = z0 >> 5; a <= z1 >> 5; a++) for (let b = x0 >> 5; b <= x1 >> 5; b++) { const l = cellsR.get(a * 64 + b); if (l) for (let k = 0; k < l.length; k += 3) { const x = l[k], z = l[k + 2]; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = p[i * 2 + 1], zj = p[j * 2 + 1]; if (zi > z !== zj > z && x < (p[j * 2] - p[i * 2]) * (z - zi) / (zj - zi) + p[i * 2]) c = !c; } if (c) best = Math.max(best, l[k + 1]); } } return best; };
   for (let q = 0; q < t.buildings.length; q++) {
     const b = t.buildings[q]; let p = b.pts; const n = p.length / 2; let A = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
     if (A > 0) { const r = new Float32Array(p.length); for (let i = 0; i < n; i++) { r[i * 2] = p[(n - 1 - i) * 2]; r[i * 2 + 1] = p[(n - 1 - i) * 2 + 1]; } p = b.pts = r; } A = Math.abs(A) / 2;
     let lo = 1e9, hi = -1e9; const cl = (v) => Math.min(TILE, Math.max(0, v));
     for (let i = 0; i < n; i++) { const g = ground(t, cl(p[i * 2]), cl(p[i * 2 + 1])); lo = Math.min(lo, g); hi = Math.max(hi, g); }
-    const s = hash2(t.tx * 977 + q, t.tz * 631 + q * 3), s2 = hash2(q * 5 + 1, t.tx * 7 + t.tz), alt = lo > 2150, H = b.h, y0 = lo - .6, y1 = Math.max((lo + hi) / 2 + H, hi + 2);
+    const s = hash2(t.tx * 977 + q, t.tz * 631 + q * 3), s2 = hash2(q * 5 + 1, t.tx * 7 + t.tz), alt = lo > 2150, over = under(p, n); if (over > 0) lo = Math.max(lo, over + 6.8);
+    const H = Math.hypot(t.tx * TILE + p[0] - RRX, t.tz * TILE + p[1] - RRZ) < 700 ? Math.min(b.h, 5) : b.h, y0 = over > 0 ? lo : lo - .6, y1 = Math.max((lo + hi) / 2 + H, hi + 2);
     feet.push(...p); off.push(feet.length / 2); base.push(lo); top.push(y1);
     const isBig = H > 11 || A > 700, M = isBig ? big : small; let col, ty = 1;
     const pick = (a, r) => a[Math.floor(r * a.length)];

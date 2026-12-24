@@ -42,7 +42,7 @@ export function heroMaterial() {
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSunK;'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       vec3 V=normalize(vWP-cameraPosition), RR=reflect(V,normalize(vWN)); float fr=pow(1.-max(dot(-V,normalize(vWN)),0.),3.); reflectedLight.indirectDiffuse+=mix(uSkyB,uSkyA,smoothstep(-.1,.6,RR.y))*smoothstep(-.25,.2,RR.y)*(gloss*.35+fr*gloss*1.5);
-      vec3 em=vec3(0.); if(vG>3.5) em=vec3(.25,1.6,2.0); else if(vG>2.5) em=mix(vec3(.02),vec3(2.4,1.1,.5)*2.2,uJet); else if(vG>1.5) em=vec3(1.3,.04,.02)*(.12+uBrake); else if(vG>.5) em=vec3(1.5,1.3,.95)*(.25+uHead*1.6); reflectedLight.indirectDiffuse+=em;`);
+      vec3 em=vec3(0.); if(vG>3.5) em=vec3(.25,1.6,2.0); else if(vG>2.5) em=mix(vec3(.02),vec3(1.5,.62,.25),uJet); else if(vG>1.5) em=vec3(1.3,.04,.02)*(.12+uBrake); else if(vG>.5) em=vec3(1.5,1.3,.95)*(.25+uHead*1.6); reflectedLight.indirectDiffuse+=em;`);
   };
   return m;
 }

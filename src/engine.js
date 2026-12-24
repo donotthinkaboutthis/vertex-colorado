@@ -22,7 +22,7 @@ export class Engine {
   render(focus, dt) { // focus: absolute position the shadows and grass follow
     U.uTime.value += dt; const o = this.world.origin; this.cam.position.copy(this.abs).sub(o); this.cam.updateMatrixWorld();
     U.uCam.value.copy(this.abs); U.uFocus.value.copy(focus); treeUniforms.uCamR.value.copy(this.cam.position);
-    this.sun.color.copy(S.key); this.sun.intensity = S.ki; this.hemi.color.copy(S.sky); this.hemi.groundColor.copy(S.gnd); this.hemi.intensity = S.ai * 1.5;
+    this.sun.color.copy(S.key); this.sun.intensity = S.ki; this.hemi.color.copy(S.sky); this.hemi.groundColor.copy(S.gnd); this.hemi.intensity = S.ai * 2.05;
     const R = this.shadowR, sh = this.sun.shadow, f = this.rel(focus); const c = sh.camera; if (c.right !== R) { c.left = c.bottom = -R; c.right = c.top = R; c.near = 1; c.far = 1400; c.updateProjectionMatrix(); }
     const tx = 2 * R / sh.mapSize.x, L = S.light, r = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), up = new THREE.Vector3().crossVectors(L, r); // snap to texels so edges do not crawl
     const abs = focus, a = abs.dot(r), b = abs.dot(up); f.addScaledVector(r, Math.round(a / tx) * tx - a).addScaledVector(up, Math.round(b / tx) * tx - b);
