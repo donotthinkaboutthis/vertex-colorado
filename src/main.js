@@ -1,0 +1,89 @@
+import './ui/style.css';
+import * as THREE from 'three';
+import { Engine, S, setTime, U } from './engine.js';
+import { Player, FORMS, NAMES } from './player/player.js';
+import { FX } from './player/fx.js';
+import { paintU } from './player/build.js';
+import { Props } from './world/props.js';
+import { Life } from './life/life.js';
+import { Sound } from './ui/audio.js';
+import { Radio, STATIONS } from './ui/radio.js';
+import { MapUI } from './ui/map.js';
+import { PLACES, FINDS } from './ui/places.js';
+const $ = (s) => document.querySelector(s), store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('vertex.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('vertex.' + k, JSON.stringify(v)); } catch {} } };
+const Qp = new URLSearchParams(location.search);
+let quality = +(Qp.get('q') ?? store.get('q', 1)), hours = store.get('time', 17.2), season = store.get('season', 'autumn'), placeI = store.get('place', 0), playing = false, photo = false, open = null; if (!PLACES[placeI]) placeI = 0;
+const eng = new Engine($('#c'), quality), sound = new Sound(), fx = new FX(eng), found = new Set(store.get('found', []));
+let pl, props, life, map, radio, last = performance.now(), hudT = 0, acc = [], sunK = 1, spin = 0;
+const input = { x: 0, y: 0, p: 0, up: false, down: false, boost: false, brake: false, mx: 0, my: 0, wheel: 0 }, keys = new Set();
+
+// ---- settings ----------------------------------------------------------------
+const SEASONS = { summer: { snow: 4350, aut: 0 }, autumn: { snow: 3680, aut: 1 }, winter: { snow: 2150, aut: .35 } };
+function applySeason() { const s = SEASONS[season]; U.uSnow.value = s.snow; U.uAutumn.value = s.aut; }
+const PAINTS = ['#c22a22', '#1f4f8f', '#23523a', '#e0a020', '#2b2c31', '#e8e4da'];
+function paint(c) { paintU.uPaint.value.set(c); store.set('paint', c); document.querySelectorAll('.sw button').forEach((b) => b.classList.toggle('on', b.dataset.c === c)); }
+
+// ---- travel ------------------------------------------------------------------
+const ll = (la, lo) => { const M = eng.world.meta; return [(lo - M.lon0) * M.kx, (M.lat0 - la) * M.kz]; };
+let going = null;
+function travel(x, z, yaw, form, label, snap = 90) { life.reset(); pl.teleport(x, z, yaw, form); eng.abs.set(x, eng.world.heightAt(x, z) + 30, z); eng.recentre(eng.abs); going = { x, z, snap, form: pl.form, t: performance.now(), label }; $('#fade').textContent = label ? 'Heading to ' + label : 'Travelling'; $('#fade').classList.remove('hide'); }
+function arrive() { // wait for the ground, then line the car up with the nearest road
+  const w = eng.world, g = going; if (!w.ready(g.x, g.z) || w.tiles.size < 2) return; let { x, z } = g; if (pl.form === 'car') { let r = null; for (const e of [10, 30, 60, g.snap, 200]) if ((r = near(x, z, e))) break; if (r) { const s = -Math.sin(pl.yaw) * r.dx - Math.cos(pl.yaw) * r.dz >= 0 || r.flags & 4 ? 1 : -1, o = r.flags & 4 ? 0 : r.hw * .45; pl.yaw = Math.atan2(-r.dx * s, -r.dz * s); pl.pos.set(r.cx - r.dz * s * o, r.y, r.cz + r.dx * s * o); pl.cam.yaw = pl.yaw; } }
+  pl.settle(); if (pl.form === 'jet') { pl.pos.y += 160; pl.throttle = .5; pl.hover = 0; pl.forward(pl.vel).multiplyScalar(130); } going = null; $('#fade').classList.add('hide'); if (playing) toast(place()[0], place()[1]);
+}
+function near(x, z, R) { const w = eng.world; let b = null, d = 1e9; for (let a = 0; a < 24; a++) for (const f of [0, .35, .7, 1]) { const X = x + Math.cos(a / 24 * 6.283) * R * f, Z = z + Math.sin(a / 24 * 6.283) * R * f, r = w.roadAt(X, Z, w.heightAt(X, Z) + 1.5, 6); if (!r || r.kind > 7 || r.flags & 3) continue; const q = Math.hypot(r.cx - x, r.cz - z) + (r.kind > 5 ? 14 : 0); if (q < d) { d = q; b = r; } } return b; }
+
+// ---- interface ---------------------------------------------------------------
+let toastT; function toast(a, b = '', ms = 3600) { const t = $('#toast'); t.querySelector('b').textContent = a; t.querySelector('span').textContent = b; t.classList.remove('hide'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hide'), ms); }
+let tipT; function tip(s, ms = 6500) { const t = $('#tip'); t.textContent = s; t.classList.remove('hide'); clearTimeout(tipT); tipT = setTimeout(() => t.classList.add('hide'), ms); }
+const TIPS = { car: 'W A S D to drive, Shift to boost, Space for the handbrake', mech: 'Space fires the jump jets, Shift sprints, mouse looks around', jet: 'W and S set the throttle, A and D bank, Space climbs, C dives. Slow right down to hover' }, tipped = new Set(store.get('tips', []));
+function setForm(f) { if (pl.transform(f)) { showForm(); if (!tipped.has(f)) { tipped.add(f); store.set('tips', [...tipped]); tip(TIPS[f]); } } }
+function showForm() { document.querySelectorAll('#forms button').forEach((b) => { b.classList.toggle('on', b.dataset.f === pl.form); b.setAttribute('aria-pressed', b.dataset.f === pl.form); }); }
+function place() { const M = eng.world.meta, p = pl.pos; let b = null, d = 1e9; for (const t of M.towns) { const q = Math.hypot(t[2] - p.x, t[3] - p.z) - [6500, 2600, 1200, 0][t[1]]; if (q < d) { d = q; b = t; } } let pk = null, pd = 700; for (const q of M.peaks) { const e = Math.hypot(q[1] - p.x, q[2] - p.z); if (e < pd) { pd = e; pk = q; } } const road = pl.form !== 'jet' && pl.surf.road && pl.surf.road.kind < 9 ? pl.surf.road.name : '', near2 = d < 1500 ? b[0] : 'Near ' + b[0]; const el = Math.round(p.y * 3.2808).toLocaleString('en-US') + ' ft'; return pk ? [pk[0], `Summit ${Math.round(pk[3] * 3.2808).toLocaleString('en-US')} ft, you are at ${el}`] : [road || near2, (road ? near2 + ', ' : '') + el]; }
+function hud(dt) { if ((hudT -= dt) > 0) return; hudT = .12; const [a, b] = place(); $('#where b').textContent = a; $('#where span').textContent = b; const mph = pl.speed * 2.2369; $('#speed b').textContent = Math.round(mph); $('#speed div').textContent = pl.form === 'jet' ? (pl.hover > .6 ? 'Hover, ' : `Mach ${(pl.speed / 320).toFixed(1)}, `) + Math.round(Math.max(0, pl.agl || 0) * 3.2808).toLocaleString('en-US') + ' ft up' : clock(); map.drawMini();
+  for (const f of FINDS) if (!found.has(f[0])) { const [x, z] = f.xz ||= ll(f[1], f[2]), d = Math.hypot(x - pl.pos.x, z - pl.pos.z); if (d < (f[0].includes('Resort') || f[0].includes('Peak') || f[0].includes('Mount') ? 420 : 190) && (pl.agl || 0) < 260) { found.add(f[0]); store.set('found', [...found]); toast(f[0], `Found ${found.size} of ${FINDS.length}`); sound.chime(); break; } } }
+const clock = () => { const h = Math.floor(hours) % 24, m = Math.floor(hours % 1 * 60); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+function show(id) { for (const s of ['menu', 'map', 'radio']) $('#' + s).classList.toggle('hide', s !== id); open = id; if (id) document.exitPointerLock?.(); $('#ui').classList.toggle('hide', id === 'menu' || id === 'map' || photo || !playing); if (id === 'map') { $('#map .bar span').textContent = `${found.size} of ${FINDS.length} places found. Drag to move, scroll to zoom.`; map.open(); } keys.clear(); if (!id) $('#c').focus(); }
+function radioUI(r) { const s = r.station; $('#rad b').textContent = s ? s.name : 'Radio off'; $('#rad span').textContent = s ? { tuning: 'Tuning in', on: s.tag, error: 'No signal, try another station' }[r.state] : 'R to choose a station'; const l = $('#radio .list'); l.replaceChildren(...[null, ...STATIONS].map((q, i) => { const b = document.createElement('button'); b.className = 'st' + (r.i === i - 1 ? ' on' : ''); const n = document.createElement('b'), t = document.createElement('span'); n.textContent = q ? q.name : 'Off'; t.textContent = q ? (r.i === i - 1 && r.state === 'error' ? 'No signal right now' : q.tag) : 'Just the engine and the wind'; b.append(n, t); b.onclick = () => { r.set(i - 1); store.set('radio', i - 1); }; return b; })); }
+
+// ---- input -------------------------------------------------------------------
+addEventListener('keydown', (e) => { if (e.target.matches?.('input,select') && e.code !== 'Escape') return; if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault(); return; } const k = e.code; if (!playing) return; if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(k) && !open) e.preventDefault();
+  if (k === 'Escape') return show(open ? null : 'menu'); if (k === 'KeyM') return show(open === 'map' ? null : 'map'); if (k === 'KeyR') return show(open === 'radio' ? null : 'radio'); if (open === 'menu' || open === 'map') return; keys.add(k);
+  const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(k); if (i >= 0) setForm(FORMS[i]); else if (k === 'KeyF') setForm(FORMS[(FORMS.indexOf(pl.form) + 1) % 3]); else if (k === 'KeyV') pl.cam.mode ^= 1; else if (k === 'KeyE') radio.next(1); else if (k === 'KeyQ') radio.next(-1); else if (k === 'KeyT') jump = 1.5; else if (k === 'KeyH') sound.horn(); else if (k === 'KeyP') { photo = !photo; $('#ui').classList.toggle('hide', photo); } });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); let jump = 0, drag = false;
+$('#c').addEventListener('pointerdown', (e) => { if (!playing) return; if (open === 'radio') show(null); drag = true; if (e.pointerType === 'mouse') $('#c').requestPointerLock?.()?.catch?.(() => {}); }); addEventListener('pointerup', () => { drag = false; }); addEventListener('pointermove', (e) => { if (playing && !open && (document.pointerLockElement || drag)) { input.mx += e.movementX; input.my += e.movementY; } }); $('#c').addEventListener('wheel', (e) => { input.wheel += e.deltaY; }, { passive: true });
+let padPrev = []; function readInput() {
+  const K = (...a) => a.some((k) => keys.has(k)); input.x = (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0); const jet = pl.form === 'jet'; input.y = (K('KeyW', ...(jet ? [] : ['ArrowUp'])) ? 1 : 0) - (K('KeyS', ...(jet ? [] : ['ArrowDown'])) ? 1 : 0); input.p = jet ? (K('ArrowDown') ? 1 : 0) - (K('ArrowUp') ? 1 : 0) : 0; input.boost = K('ShiftLeft', 'ShiftRight'); input.up = K('Space'); input.brake = K('Space'); input.down = K('KeyC', 'ControlLeft');
+  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); if (g) { const dz = (v) => (Math.abs(v) < .14 ? 0 : v), b = (i) => g.buttons[i]?.pressed, hit = (i) => b(i) && !padPrev[i], lx = dz(g.axes[0]), ly = dz(g.axes[1]), rt = g.buttons[7]?.value || 0, lt = g.buttons[6]?.value || 0; if (lx) input.x = lx; if (pl.form === 'car') { if (rt || lt) input.y = rt - lt; } else if (jet) { if (rt || lt) input.y = rt - lt; if (ly) input.p = ly; } else if (ly) input.y = -ly; input.mx += dz(g.axes[2]) * 16; input.my += dz(g.axes[3]) * 11; if (b(0)) input.up = input.brake = true; if (b(1)) input.down = true; if (b(5) || b(10)) input.boost = true; if (!open) { if (hit(2)) setForm('car'); if (hit(3)) setForm('jet'); if (hit(4)) setForm('mech'); if (hit(15)) radio.next(1); if (hit(14)) radio.next(-1); if (hit(12)) pl.cam.mode ^= 1; } if (hit(8)) show(open === 'map' ? null : 'map'); if (hit(9)) show(open ? null : 'menu'); padPrev = g.buttons.map((q) => q.pressed); }
+}
+document.querySelectorAll('#forms button').forEach((b) => (b.onclick = () => { setForm(b.dataset.f); $('#c').focus(); })); $('#radb').onclick = () => show(open === 'radio' ? null : 'radio'); $('#map .x').onclick = () => show(null); $('#radio input').oninput = (e) => radio.volume(+e.target.value);
+
+// ---- loop --------------------------------------------------------------------
+const still = { ...input, mx: 0, my: 0 };
+export function frame(dt) {
+  const w = eng.world, paused = open === 'menu' || open === 'map'; hours = (hours + dt / 150 + (jump > 0 ? dt * 1.2 : 0)) % 24; jump = Math.max(0, jump - dt * 1.2); setTime(hours, season === 'winter' ? 20 : season === 'summer' ? 190 : 264);
+  if (going) arrive();
+  if (!playing) { spin += dt * .012; const [x, z] = ll(39.612, -106.055), g = w.heightAt(x, z); eng.abs.set(x + Math.sin(2.35 + spin) * 900, g + 210, z + Math.cos(2.35 + spin) * 900); eng.recentre(eng.abs); eng.cam.rotation.set(-.055, 2.62 + spin, 0, 'YXZ'); eng.world.update(eng.abs, dt, 3); props.update(dt, eng.abs, 200); life.traffic(dt, { pos: eng.abs, form: 'jet', agl: 100, speed: 0, vel: _z }); for (const f of FORMS) pl.f[f].root.visible = false; fx.update(dt, pl); eng.shadowR = 260; eng.render(eng.abs, dt); return; }
+  readInput(); if (paused || going) { Object.assign(input, still); } if (!paused || going) { pl.update(dt, input); } input.mx = input.my = input.wheel = 0;
+  eng.recentre(pl.pos); if (!going) { life.update(paused ? 0 : dt, pl); } const agl = pl.pos.y - w.heightAt(pl.pos.x, pl.pos.z); if (pl.form !== 'jet') pl.agl = agl; w.update(going ? _g.set(going.x, w.heightAt(going.x, going.z) + 10, going.z) : eng.abs, dt, going ? 12 : 2);
+  props.update(dt, pl.pos, agl); if (performance.now() - (frame.s || 0) > 200) { frame.s = performance.now(); sunK = U.uCast.value > .5 ? w.sunAt(pl.pos, S.light) : 1; }
+  pl.lights(S.night, sunK); fx.update(paused ? 0 : dt, pl); if (!paused) hud(dt); if (!paused) sound.update(pl, input); const P = eng.post; P.fin.uniforms.uBoost.value = pl.boost * Math.min(1, pl.speed / 60) + (pl.form === 'jet' ? Math.min(.6, pl.speed / 700) : 0); P.comp.uniforms.uTun.value += ((pl.inTunnel ? 1 : 0) - P.comp.uniforms.uTun.value) * Math.min(1, dt * 4);
+  const R = pl.form === 'jet' ? Math.min(420, 110 + agl * .5) : pl.form === 'mech' ? 120 : 95, q = [60, 90, 120, 170, 260, 420]; eng.shadowR = q.find((v) => v >= R) || 420; eng.render(pl.pos, dt);
+}
+const _z = new THREE.Vector3(), _g = new THREE.Vector3();
+function adapt(ms) { // hold a smooth frame rate by nudging the render resolution
+  acc.push(ms); if (acc.length < 90) return; acc.sort((a, b) => a - b); const m = acc[45]; acc = []; const s = eng.scale, n = m > 24 ? s * .86 : m < 13 && s < 1 ? s * 1.08 : s; const c = Math.max(.5, Math.min(1, n)); if (Math.abs(c - s) > .02) { eng.scale = c; eng.resize(); } }
+function loop(t) { requestAnimationFrame(loop); const ms = t - last; last = t; if (ms > 0 && ms < 400 && !document.hidden) adapt(ms); frame(Math.min(.05, Math.max(.001, ms / 1000))); }
+
+// ---- start -------------------------------------------------------------------
+(async () => {
+  applySeason(); setTime(hours); const go = $('.go');
+  try { await Promise.all([eng.world.init(), fetch('./world/highways.json').then((r) => r.json()).then((h) => { eng.world.hw = h; })]); } catch (e) { console.error(e); go.textContent = 'The map did not load. Refresh to try again'; return; }
+  pl = new Player(eng, fx, sound); props = new Props(eng); life = new Life(eng); life.fresh = true; radio = new Radio(sound, radioUI); map = new MapUI(eng.world, pl, $('#map'), $('#mini canvas'), (x, z) => { show(null); travel(x, z, pl.yaw, pl.form, ''); }, found); radioUI(radio);
+  const list = $('.pl'); PLACES.forEach((p, i) => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); n.textContent = p[0]; s.textContent = p[5]; b.append(n, s); b.className = i === placeI ? 'on' : ''; b.onclick = () => { placeI = i; store.set('place', i); [...list.children].forEach((c, j) => c.classList.toggle('on', j === i)); if (playing) begin(true); }; list.append(b); });
+  const begin = (move) => { sound.setVol(+$('#vol').value); sound.start(); const p = PLACES[placeI], fresh = !playing; playing = true; show(null); if (fresh || move) { travel(...ll(p[1], p[2]), -p[4] * Math.PI / 180, p[3], p[0]); showForm(); } if (fresh) { const r = store.get('radio', 0); radio.set(r); tip(TIPS[pl.form] + '. Press 1, 2 or 3 to transform', 9000); } go.textContent = 'Keep exploring'; }; go.onclick = () => begin(false); go.disabled = false; go.textContent = 'Start exploring';
+  const sw = $('.sw'); PAINTS.forEach((c) => { const b = document.createElement('button'); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Paint ' + c); b.onclick = () => paint(c); sw.append(b); }); paint(store.get('paint', PAINTS[0]));
+  $('#season').value = season; $('#season').onchange = (e) => { season = e.target.value; store.set('season', season); applySeason(); }; $('#time').value = hours; $('#time').oninput = (e) => { hours = +e.target.value; store.set('time', hours); }; $('#q').value = quality; $('#q').onchange = (e) => { quality = +e.target.value; store.set('q', quality); eng.scale = 1; eng.setQuality(quality); }; $('#vol').value = store.get('vol', .8); $('#vol').oninput = (e) => { store.set('vol', +e.target.value); sound.setVol(+e.target.value); };
+  if (Qp.has('debug')) window.game = { eng, pl, props, life, map, radio, input, keys, frame, travel, ll, setForm, begin, U, THREE, time: (h) => { hours = h; }, season: (s) => { season = s; applySeason(); }, going: () => going };
+  if (!Qp.has('debug')) { last = performance.now(); requestAnimationFrame(loop); }
+})();

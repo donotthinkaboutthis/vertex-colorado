@@ -1,1 +1,40 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vertex Colorado</title></head><body><canvas id="c"></canvas><script type="module" src="/src/dbg.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vertex Colorado</title>
+<meta name="description" content="Explore a 1:1 map of Denver and Summit County as a mech that turns into a 67 Mustang and an F-35.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23c22a22'/><path d='M4 24 12 10l5 8 3-5 8 11z' fill='%23fbf4e8'/></svg>">
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Game view"></canvas>
+<div id="ui" class="hide">
+  <div id="where" class="hud"><b></b><span></span></div>
+  <div id="rad" class="hud"><button id="radb"><b></b><span></span></button></div>
+  <div id="mini" class="hud"><canvas aria-label="Minimap"></canvas></div>
+  <div id="speed" class="hud"><b>0</b><i>mph</i><div></div></div>
+  <div id="forms" class="hud"><button data-f="mech"><kbd>1</kbd>Mech</button><button data-f="car"><kbd>2</kbd>Mustang</button><button data-f="jet"><kbd>3</kbd>F-35</button></div>
+  <div id="toast" class="hud hide"><b></b><span></span></div>
+  <div id="tip" class="hud hide"></div>
+</div>
+<div id="map" class="sheet hide"><canvas></canvas><div class="bar"><b>Click anywhere to travel there</b><span></span></div><button class="x">Close</button></div>
+<div id="radio" class="sheet hide"><div class="in"><h2>Radio</h2><div class="list"></div><label style="display:grid;gap:4px;font-size:14px;margin-top:10px">Radio volume<input type="range" min="0" max="1" step=".01" value=".6" style="width:100%"></label></div></div>
+<div id="menu" class="sheet"><div class="in">
+  <h1>Vertex<br>Colorado</h1>
+  <p class="lede">The real ground from Vail Pass to the plains past DIA, at full scale. Walk it as a mech, drive it as a '67 Mustang, fly it as an F-35.</p>
+  <button class="go" disabled>Loading the map</button>
+  <h2>Start at</h2><div class="pl"></div>
+  <div class="row">
+    <label>Season<select id="season"><option value="autumn">Autumn aspens</option><option value="summer">Summer</option><option value="winter">Ski season</option></select></label>
+    <label>Time of day<input id="time" type="range" min="0" max="24" step=".1"></label>
+    <label>Graphics<select id="q"><option value="0">Fast</option><option value="1">Balanced</option><option value="2">High</option></select></label>
+    <label>Sound effects<input id="vol" type="range" min="0" max="1" step=".01"></label>
+    <div style="font-size:14px;display:grid;gap:6px">Paint<div class="sw"></div></div>
+  </div>
+  <h2>Controls</h2>
+  <div class="keys"><b>1, 2, 3 or F</b><span>Transform: mech, Mustang, F-35</span><b>W A S D</b><span>Move and steer. In the air, W and S set the throttle, A and D bank</span><b>Shift</b><span>Boost, sprint, afterburner</span><b>Space, C</b><span>Mech jump jets, handbrake, climb. C dives</span><b>Mouse</b><span>Click the game to look around, scroll to zoom</span><b>M, R, V</b><span>Map and travel, radio, camera. Q and E change station</span><b>T, P, Esc</b><span>Move time forward, photo mode, menu</span></div>
+  <p class="cred">Roads, buildings, trees and lifts: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> and <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, ODbL. Elevation: USGS 3DEP via AWS Terrain Tiles. Land cover: © ESA WorldCover 2021, contains modified Copernicus Sentinel data, CC BY 4.0. Radio streams belong to their stations. Fan project, not affiliated with Ford or Lockheed Martin.</p>
+</div></div>
+<div id="fade" class="hide"></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
