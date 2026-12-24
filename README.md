@@ -20,6 +20,9 @@ Needs Node 20 or newer and a browser with WebGL2. `npm run build` writes the sit
 | Shift | Sprint or boost |
 | Space | Jump jets, handbrake, climb |
 | C | Dive (F-35) |
+| Left mouse or G | Fire (mech, F-35) |
+| Right mouse | Aim |
+| Z, X or 4 to 8 | Change weapon: guns, rockets, missiles, bombs, laser |
 | M | Map and travel |
 | R, Q, E | Radio on or off, previous and next station |
 | V, T, H, P | Camera, time of day, horn, photo |
@@ -33,10 +36,11 @@ Plug in or pair the controller, then press any button.
 | --- | --- |
 | LB, X, Y | Mech, Mustang, F-35 |
 | Left stick | Walk, steer, fly |
-| RT, LT | Gas and brake, jet throttle. RT sprints as the mech |
+| RT, LT | Mech: fire and aim. Mustang: gas and brake. F-35: throttle up and down |
+| RB | Mech and F-35: fire. Mustang: boost |
+| B | Next weapon, horn in the Mustang, back in menus |
 | A | Jump jets, handbrake, climb |
-| B | Dive (F-35), horn, back |
-| RB | Boost, sprint, afterburner |
+| LS (press) | Sprint, boost, afterburner |
 | Right stick | Look. Press to change camera |
 | D-pad | Station left and right, radio down, time forward up |
 | View, Menu | Map and travel, menu |
