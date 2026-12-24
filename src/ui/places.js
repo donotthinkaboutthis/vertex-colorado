@@ -1,6 +1,6 @@
 // Places to find and to travel to: name, latitude, longitude, arrival form, heading in degrees, note
 export const PLACES = [
-  ['Lake Dillon', 39.6226, -106.0655, 'car', 200, 'Dillon Dam Road, Tenmile Range ahead'],
+  ['Lake Dillon', 39.6250, -106.0584, 'car', 215, 'Dillon Dam Road, Tenmile Range ahead'],
   ['Downtown Denver', 39.7432, -104.9905, 'car', 315, '16th and Broadway'],
   ['Red Rocks', 39.6668, -105.2045, 'mech', 200, 'Sandstone slabs above Morrison'],
   ['Loveland Pass', 39.6636, -105.8790, 'car', 60, 'US 6 on the Continental Divide, 11,990 ft'],
