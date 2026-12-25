@@ -31,11 +31,11 @@ function ground(t, x, z) { return cubic(t.h, x / STEP, z / STEP) + rough(coverAt
 // ---- carve roads and streams into a height grid ------------------------------
 function carve(H, W, ox, oz, step, list) {
   // list: [{roads, dx, dz}], ox/oz: tile local position of grid cell 0
-  const tgt = new Float32Array(W * W), wgt = new Float32Array(W * W), size = (W - 1) * step;
+  const tgt = new Float32Array(W * W), wgt = new Float32Array(W * W), dst = new Float32Array(W * W), by = new Uint8Array(W * W), size = (W - 1) * step;
   for (const { roads, dx, dz } of list) for (const r of roads) {
     if (r.flags & (BRIDGE | TUNNEL)) continue;
     const st = r.kind === K.stream || r.kind === K.river, hw = roadWidth(r.kind, r.flags) / 2 + (r.kind >= 3 && r.kind <= 6 ? 2 : r.kind < 3 ? 1.5 : 0);
-    const r0 = st ? hw * .6 : hw + step * .8, r1 = st ? hw + 3 + step : r0 + 5 + step * 1.2 + (r.kind < 3 ? 5 : 0), p = r.pts, drop = st ? (r.kind === K.river ? 1.6 : .9) : .3;
+    const r0 = st ? hw * .6 : hw + step * .8, r1 = st ? hw + 3 + step : r0 + 5 + step * 1.2 + (r.kind < 3 ? 5 : 0), p = r.pts, drop = st ? (r.kind === K.river ? 1.6 : .9) : step < 6 ? .17 : .3;
     for (let k = 0; k + 3 < p.length; k += 3) {
       const ax = p[k] + dx - ox, az = p[k + 2] + dz - oz, bx = p[k + 3] + dx - ox, bz = p[k + 5] + dz - oz;
       const x0 = Math.min(ax, bx) - r1, x1 = Math.max(ax, bx) + r1, z0 = Math.min(az, bz) - r1, z1 = Math.max(az, bz) + r1;
@@ -43,12 +43,14 @@ function carve(H, W, ox, oz, step, list) {
       const i0 = Math.max(0, Math.ceil(x0 / step)), i1 = Math.min(W - 1, Math.floor(x1 / step)), j0 = Math.max(0, Math.ceil(z0 / step)), j1 = Math.min(W - 1, Math.floor(z1 / step));
       const ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-6, ay = p[k + 1], ey = p[k + 4] - ay;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const qx = i * step - ax, qz = j * step - az; let t = (qx * ex + qz * ez) / L; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = i * step - ax, qz = j * step - az, tu = (qx * ex + qz * ez) / L, t = tu < 0 ? 0 : tu > 1 ? 1 : tu;
         const d = Math.hypot(qx - ex * t, qz - ez * t); if (d > r1) continue;
         let w = 1 - (d - r0) / (r1 - r0); w = w > 1 ? 1 : w; const o = j * W + i, y = ay + ey * t - drop;
         if (st) { const h = H[o]; H[o] = Math.min(h, h + (y - h) * w); continue; }
         w = w * w * (3 - 2 * w);
-        if (w > wgt[o] + .001) { wgt[o] = w; tgt[o] = y; } else if (w > .98 && wgt[o] > .98 && y < tgt[o]) tgt[o] = y;
+        const on = step > 6 || (tu - t) * (tu - t) * L < .16 ? 1 : 0; // close up: this spot lies beside the piece, not beyond its end
+        if (w > .98 && wgt[o] > .98) { if (on > by[o] || on === by[o] && (on ? y < tgt[o] : d < dst[o])) { if (w > wgt[o]) wgt[o] = w; tgt[o] = y; by[o] = on; dst[o] = d; } } // several cover it: the lowest one, so that none is buried, and close up only from those beside it, so that none floats
+        else if (w > wgt[o] + .001) { wgt[o] = w; tgt[o] = y; by[o] = on; dst[o] = d; }
       }
     }
   }

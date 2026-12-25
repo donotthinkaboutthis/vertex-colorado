@@ -4,8 +4,10 @@ import { Part } from '../player/build.js';
 import { bitMat } from '../world/props.js';
 import { U } from '../world/materials.js';
 import { TILE, BRIDGE, TUNNEL, ONEWAY, roadWidth } from '../world/format.js';
+import { touch, bounce, slide } from './crash.js';
 const COLS = ['#b8b9bd', '#e8e6e1', '#2f3238', '#7c2a24', '#2d4b73', '#4a5a4a', '#8a8378', '#c7a15a', '#5f6d78', '#d9d5cc', '#a8482f'].map((c) => new THREE.Color(c));
 const SPD = [31, 17, 24, 17, 15, 12, 9, 6], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), O = new THREE.Vector3(1, 1, 1), E = new THREE.Euler();
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), WALL = { vx: 0, vz: 0, r: 0, m: 1e9, I: 1e9 }, _s = {};
 const pt = (t, k, o) => { const p = t.lines.pts; o.x = p[k * 3] + t.wx; o.y = p[k * 3 + 1]; o.z = p[k * 3 + 2] + t.wz; return o; };
 
 // Something that follows a mapped line: a car on a road, a person on a pavement, a skier on a run
@@ -22,7 +24,7 @@ export class Life {
     this.e = engine; this.w = engine.world; this.cars = []; this.people = []; this.skiers = []; this.density = 1; const s = engine.scene;
     const cm = bitMat({ key: 'car', vPars: 'attribute vec3 aCol; varying vec3 vCol;', vBody: 'vCol=aCol;', fColor: 'if(bc.r>.99&&bc.g<.01&&bc.b>.99) bc=abs(vCol); if(vCol.r<0.) bc=mix(bc*.16,vec3(.030,.024,.022),.55);' }); this.mat = cm; cm.onBeforeCompile = wrapFrag(cm.onBeforeCompile, 'varying vec3 vCol;');
     const mk = (p) => { const m = new THREE.InstancedMesh(p.geo(), cm, 70); m.geometry.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(210), 3)); m.count = 0; m.frustumCulled = false; m.castShadow = true; s.add(m); return m; }, lo = plain(traffic);
-    this.models = traffic().map(([p, len, half, hp], i) => ({ m: mk(p), lo: mk(lo[i][0]), len, half, hp })); // lo: the plain version for cars that are far away
+    this.lead = []; this.models = traffic().map(([p, len, half, hp, wide, mass], i) => ({ m: mk(p), lo: mk(lo[i][0]), len, half, hp, wide, mass })); // lo: the plain version for cars that are far away
     this.people3d(s); this.w.onDrop = (t) => { this.cars = this.cars.filter((c) => c.t !== t); this.people = this.people.filter((c) => c.t !== t); };
   }
   lane(c) { const k = c.t.lines.kind[c.i], f = c.t.lines.flags[c.i], w = roadWidth(k, f); if (k === 0) return [-3.1, .6, 4.1][c.ln % 3]; if (f & ONEWAY) return k === 1 ? 0 : [-w / 4, w / 4][c.ln % 2]; return k <= 4 ? [w * .15, w * .34][c.ln % 2] : w * .21; }
@@ -33,15 +35,58 @@ export class Life {
   turn(c) { // carry on along the straightest road, or the one with the same name
     let best = null, bs = -1e9; const n = c.t.lines.names[c.t.lines.name[c.i]]; this.w.joins(c.b.x, c.b.z, (t, i, dir) => { if (t === c.t && i === c.i) return; const L = t.lines; if (dir < 0 && L.flags[i] & ONEWAY) return; const a = dir > 0 ? L.off[i] : L.off[i + 1] - 1, p = L.pts, b = a + dir, dx = p[b * 3] - p[a * 3], dz = p[b * 3 + 2] - p[a * 3 + 2], h = Math.hypot(dx, dz) || 1, dot = (dx * c.dx + dz * c.dz) / h; if (dot < -.35) return; const s = dot + (L.names[L.name[i]] === n ? .7 : 0) + Math.random() * .9 - L.kind[i] * .05; if (s > bs) { bs = s; best = [t, i, dir]; } }); if (!best) return false; const r = c.s; c.put(...best); c.s = Math.min(r, c.len); return true; }
   traffic(dt, pl) {
-    const p = pl.pos, want = Math.round((pl.form === 'jet' && pl.agl > 900 ? 40 : 110) * this.density), o = this.w.origin; if (this.cars.length < want) for (let i = 0; i < (this.fresh ? 40 : 3); i++) this.spawn(p, this.fresh); if (this.cars.length > 30) this.fresh = false; for (const m of this.models) m.n = m.k = 0;
-    this.cars = this.cars.filter((c) => { const x = c.X ?? c.a.x, z = c.Z ?? c.a.z, far = Math.hypot(x - p.x, z - p.z); if (far > 1150) return false;
-      let v = SPD[c.t.lines.kind[c.i]] * c.f * (c.m === 3 ? .85 : 1), gap = 1e9; const me = this.models[c.m].len / 2; for (const q of this.cars) { if (q === c || q.X === undefined) continue; const dx = q.X - x, dz = q.Z - z, al = dx * c.dx + dz * c.dz; if (al < 0 || al > 55) continue; if (Math.abs(dx * c.dz - dz * c.dx) < 1.9 && q.dx * c.dx + q.dz * c.dz > .2) gap = Math.min(gap, al - me - this.models[q.m].len / 2); }
-      const dx = p.x - x, dz = p.z - z, al = dx * c.dx + dz * c.dz, side = Math.abs(dx * c.dz - dz * c.dx), low = p.y - (c.Y ?? c.a.y) < 5; if (low && al > 0 && al < 60 && side < 2.6) { gap = Math.min(gap, al - me - 3); if (gap < 6 && pl.speed < 3) c.wait = (c.wait || 0) + dt; } if (c.rush > 0) { c.rush -= dt; v *= 1.55; } if (gap < 50) v = Math.min(v, Math.max(0, (gap - 2.5) * .75)); if (c.hit > 0) { c.hit -= dt; v = 0; }
-      c.v += Math.max(-9 * dt, Math.min(3.2 * dt, v - c.v)); if (!c.adv(c.v * dt) && !this.turn(c)) return false; c.off += (this.lane(c) - c.off) * Math.min(1, dt * .8);
-      c.X = c.a.x + c.dx * c.s - c.dz * c.off; c.Z = c.a.z + c.dz * c.s + c.dx * c.off; c.Y = c.a.y + c.gy * c.s + .14; if (c.px) { c.px *= Math.exp(-3 * dt); c.pz *= Math.exp(-3 * dt); c.X += c.px; c.Z += c.pz; }
-      if (low && far < 7 && pl.form !== 'jet') { const rx = c.X - p.x, rz = c.Z - p.z, u = rx * c.dx + rz * c.dz, w = -rx * c.dz + rz * c.dx, hl = me + (pl.form === 'car' ? 2 : 1.2), hw = pl.form === 'car' ? 1.9 : 2.2; if (Math.abs(u) < hl && Math.abs(w) < hw && Math.abs(p.y - c.Y) < 2) { const sg = Math.sign(w) || 1, push = hw - Math.abs(w), nx = -c.dz * sg, nz = c.dx * sg; p.x -= nx * push * .7; p.z -= nz * push * .7; const vn = pl.vel.x * nx + pl.vel.z * nz; if (vn > 0) { pl.vel.x -= nx * vn * 1.1; pl.vel.z -= nz * vn * 1.1; } c.px = (c.px || 0) + nx * push * .5; c.pz = (c.pz || 0) + nz * push * .5; c.hit = 2.5; if (!c.cd || c.cd < performance.now()) { c.cd = performance.now() + 700; pl.fx.sparks(p, 8); pl.audio?.thud(8 + Math.abs(vn)); pl.audio?.horn(); pl.cam.shake = .25; } } }
-      const ty = Math.atan2(-c.dx, -c.dz); c.yaw = c.yaw === null ? ty : c.yaw + Math.atan2(Math.sin(ty - c.yaw), Math.cos(ty - c.yaw)) * Math.min(1, dt * 5); const md = this.models[c.m], fine = near(this.e.abs, c.X, c.Y, c.Z, 80), im = fine ? md.m : md.lo, n = fine ? md.n++ : md.k++; if (n < 70) { M.compose(P.set(c.X - o.x, c.Y - o.y, c.Z - o.z), Q.setFromEuler(E.set(Math.atan(c.gy), c.yaw, 0, 'YXZ')), O); im.setMatrixAt(n, M); im.geometry.attributes.aCol.setXYZ(n, c.col.r, c.col.g, c.col.b); } return true; });
+    const p = pl.pos, want = Math.round((pl.form === 'jet' && pl.agl > 900 ? 40 : 110) * this.density), o = this.w.origin, L = this.lead; if (this.cars.length < want) for (let i = 0; i < (this.fresh ? 40 : 3); i++) this.spawn(p, this.fresh); if (this.cars.length > 30) this.fresh = false; for (const m of this.models) m.n = m.k = 0;
+    const me = pl.form !== 'jet' && pl.box ? pl.box : null; this.still = me && pl.speed < 1.5 ? (this.still || 0) + dt : 0;
+    this.cars = this.cars.filter((c) => {
+      const x = c.X ?? c.a.x, z = c.Z ?? c.a.z, far = Math.hypot(x - p.x, z - p.z); if (far > 1150) return false; if (c.free && !this.skid(c, dt)) return true;
+      const k = c.t.lines.kind[c.i], md = this.models[c.m], hl = md.len / 2, lane = this.lane(c), slip = c.off - lane; let v = SPD[k] * c.f * (c.m === 3 ? .85 : 1), gap = 1e9, go = lane, tight = false; L.length = 0;
+      // look ahead: slow down behind others, steer around whatever stands still in the way
+      const see = (dx, dz, hw, hl2, fixed) => { const al = dx * c.dx + dz * c.dz; if (al < -hl - 6 || al > 60) return; const w = dz * c.dx - dx * c.dz, half = hw + md.wide, d = al - hl - hl2; if (al > 0 && Math.abs(w) < half + (fixed ? .15 : .1)) gap = Math.min(gap, d); if (fixed && al > -hl - hl2 - 1.5 && al < 34 && Math.abs(w + slip) < half + .3) L.push(w + slip, half + .75); };
+      for (const q of this.cars) { if (q === c || q.X === undefined) continue; const dx = q.X - x, dz = q.Z - z; if (dx * dx + dz * dz > 3600) continue; if (q.free) { const b = q.box, u = Math.abs(b.fx * c.dx + b.fz * c.dz), s = Math.sqrt(Math.max(0, 1 - u * u)); see(dx, dz, b.hl * s + b.hw * u, b.hl * u + b.hw * s, q.rest > 0); } else { const s = q.dx * c.dx + q.dz * c.dz; if (s > .2) see(dx, dz, .9, this.models[q.m].len / 2, false); else if (s < -.3) { const al = dx * c.dx + dz * c.dz; if (al > 0 && al < 55 && dz * c.dx - dx * c.dz < 0) tight = true; } } }
+      const low = me && Math.abs(p.y - (c.Y ?? c.a.y)) < 4; if (low && far < 60) { const u = Math.abs(me.fx * c.dx + me.fz * c.dz), s = Math.sqrt(Math.max(0, 1 - u * u)), al = (p.x - x) * c.dx + (p.z - z) * c.dz; see(p.x - x, p.z - z, me.hl * s + me.hw * u + .4, me.hl * u + me.hw * s + 1, this.still > 1.5); if (al > 0 && gap < 6 && pl.speed < 3) { c.wait = (c.wait || 0) + dt; if (c.wait > 3) { c.wait = -5 - Math.random() * 6; pl.audio?.honk(far); } } }
+      if (L.length) { let a = 0, b = 0; for (let i = 0; i < L.length; i += 2) { a = Math.max(a, L[i] + L[i + 1]); b = Math.min(b, L[i] - L[i + 1]); } const s = a < -b ? a : b; if (s > 0 || !tight) { go = lane + s; v = Math.min(v, 7); gap += 1.7; } }
+      if (c.rush > 0) { c.rush -= dt; v *= 1.55; } if (gap < 50) v = Math.min(v, Math.max(0, (gap - 2.5) * .75)); if (c.hit > 0) { c.hit -= dt; v = 0; }
+      c.v += Math.max(-9 * dt, Math.min(3.2 * dt, v - c.v)); if (!c.adv(c.v * dt) && !this.turn(c)) return false; const m = .5 * Math.min(6, c.v) * dt, side = clamp((go - c.off) * Math.min(1, dt * (go === lane ? .9 : 1.6)), -m, m); c.off += side;
+      c.X = c.a.x + c.dx * c.s - c.dz * c.off; c.Z = c.a.z + c.dz * c.s + c.dx * c.off; const y = c.a.y + c.gy * c.s + .14; c.Y = c.lift ? y + (c.lift *= Math.exp(-3 * dt)) : y; if (c.lift && Math.abs(c.lift) < .01) c.lift = 0;
+      const ty = Math.atan2(-c.dx, -c.dz) - (dt ? Math.atan2(side, Math.max(1, c.v) * dt) * .9 : 0); c.yaw = c.yaw === null ? ty : c.yaw + Math.atan2(Math.sin(ty - c.yaw), Math.cos(ty - c.yaw)) * Math.min(1, dt * Math.min(5, .3 + c.v)); return true;
+    });
+    if (dt > 0) this.bumps(dt, pl, me);
+    for (const c of this.cars) { const md = this.models[c.m], fine = near(this.e.abs, c.X, c.Y, c.Z, 80), im = fine ? md.m : md.lo, n = fine ? md.n++ : md.k++; if (n >= 70) continue; const t = c.tip; M.compose(P.set(c.X - o.x, c.Y - o.y, c.Z - o.z), Q.setFromEuler(E.set(Math.atan(c.free ? c.gy2 : c.gy) + (t ? t[0] : 0), c.yaw, t ? t[1] : 0, 'YXZ')), O); im.setMatrixAt(n, M); im.geometry.attributes.aCol.setXYZ(n, c.col.r, c.col.g, c.col.b); }
     for (const { m, lo, n, k } of this.models) for (const [q, c] of [[m, n], [lo, k]]) { q.count = Math.min(70, c); q.instanceMatrix.needsUpdate = q.geometry.attributes.aCol.needsUpdate = true; }
+  }
+
+  // ---- crashes: a car that was hit slides and spins on its own until it comes to rest
+  outline(c) {
+    const m = this.models[c.m], b = c.box ||= { hl: m.len / 2, hw: m.wide, m: m.mass, I: m.mass * (m.len ** 2 + 4 * m.wide ** 2) / 12, x: 0, z: 0, vx: 0, vz: 0, r: 0 };
+    if (!c.free) { b.x = c.X; b.z = c.Z; b.vx = c.dx * c.v; b.vz = c.dz * c.v; b.r = 0; b.fx = -Math.sin(c.yaw); b.fz = -Math.cos(c.yaw); } return b;
+  }
+  loosen(c, h, v) { // takes a car off its lane. v: how hard it was hit, h: from which side
+    if (!c.free) { c.free = true; c.v = c.vy = 0; c.gy2 = c.gy; c.tip = [0, 0, 0, 0]; } c.rest = 0; const b = c.box, k = Math.min(1, v / 16) * (b.m > 3 ? .3 : 1), u = h.nx * b.fx + h.nz * b.fz, w = h.nz * b.fx - h.nx * b.fz; c.tip[2] += u * k * 1.6; c.tip[3] += w * k * 2.6; if (v > 11) c.vy = Math.max(c.vy, Math.min(4.6, (v - 9) * .26) / Math.sqrt(b.m));
+  }
+  skid(c, dt) { // true once it is back in its lane
+    const b = c.box, w = this.w, t = c.tip; if (c.rest > 1.2) c.rest += dt; else {
+      const lively = slide(b, dt); c.yaw -= b.r * dt; b.fx = -Math.sin(c.yaw); b.fz = -Math.cos(c.yaw); if (lively < .12) { b.vx = b.vz = b.r = 0; c.rest += dt; } else c.rest = 0;
+      if (lively > .5) for (const s of [b.hl - 1, 1 - b.hl]) w.buildingAt(b.x + b.fx * s, b.z + b.fz * s, 1, (i, q, nx, nz, d, y1) => { if (c.Y > y1 - 1 || c.Y + 1.4 < q.bld.base[i]) return; b.x += nx * d; b.z += nz * d; WALL.x = b.x + b.fx * s - nx; WALL.z = b.z + b.fz * s - nz; WALL.nx = -nx; WALL.nz = -nz; const v = bounce(b, WALL, WALL); if (v > 4) this.noise(c, v); });
+      const at = (s) => w.surface(b.x + b.fx * s, b.z + b.fz * s, c.Y + .8, _s).y, f = at(b.hl * .62), r = at(-b.hl * .62), g = (f + r) / 2; c.vy -= 15 * dt; c.Y += c.vy * dt; if (c.Y < g) { if (c.vy < -2.5) this.noise(c, -c.vy); c.Y = Math.max(g, c.Y); c.vy = 0; } c.gy2 += ((f - r) / (b.hl * 1.24) - c.gy2) * Math.min(1, dt * 9);
+      for (const i of [0, 1]) { t[i + 2] += (-t[i] * 90 - t[i + 2] * 5) * dt; t[i] = clamp(t[i] + t[i + 2] * dt, -.24, .24); } c.X = b.x; c.Z = b.z; b.y = c.Y + 1;
+    }
+    if (c.stay || c.rest < c.f * 2.6) return false; // the driver takes a breath, then carries on if the car still points down the road
+    let al = (c.X - c.a.x) * c.dx + (c.Z - c.a.z) * c.dz - c.s; if (al > 0 ? !c.adv(al) : (c.s + al < 0)) { c.stay = true; return false; } if (al < 0) c.s += al; const off = (c.Z - c.a.z) * c.dx - (c.X - c.a.x) * c.dz, turn = c.yaw - Math.atan2(-c.dx, -c.dz);
+    if (Math.abs(off - this.lane(c)) > 4 || Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 1 || (c.hp ?? 99) < 12) { c.stay = true; return false; } c.off = off; c.lift = c.Y - (c.a.y + c.gy * c.s + .14); c.free = false; c.tip = null; c.v = 0; return true;
+  }
+  noise(c, v) { const d = Math.hypot(c.X - this.e.abs.x, c.Z - this.e.abs.z); this.fxp?.audio?.crash(v * .7, d); }
+  bumps(dt, pl, me) {
+    this.fxp = pl; const p = pl.pos, hot = []; let hit = null, best = 0;
+    if (me) for (const c of this.cars) { // the player against everything close by
+      if (Math.abs(c.X - p.x) > 13 || Math.abs(c.Z - p.z) > 13 || p.y > c.Y + this.models[c.m].half * 2 + .3 || p.y < c.Y - 2.5) continue; const b = this.outline(c), h = touch(me, b); if (!h) continue;
+      const v = bounce(me, b, h, .16, pl.form === 'car' ? .22 : .5), k = me.m / (me.m + b.m); me.x -= h.nx * h.d * (1 - k); me.z -= h.nz * h.d * (1 - k); this.loosen(c, h, v); b.x += h.nx * h.d * k; b.z += h.nz * h.d * k; if (v > best) { best = v; hit = { c, x: h.x, z: h.z, nx: h.nx, nz: h.nz }; }
+    }
+    if (hit || best > 0) pl.box = me; if (best > 1.2) this.crunch(hit, best, pl);
+    for (const c of this.cars) if (c.free && c.rest === 0) hot.push(c); // then those still sliding against the rest
+    for (const c of hot) for (const q of this.cars) { if (q === c || Math.abs(q.X - c.X) > 14 || Math.abs(q.Z - c.Z) > 14 || Math.abs(q.Y - c.Y) > 2.4) continue; const a = c.box, b = this.outline(q), h = touch(a, b); if (!h) continue; const v = bounce(a, b, h), k = a.m / (a.m + b.m); a.x -= h.nx * h.d * (1 - k); a.z -= h.nz * h.d * (1 - k); this.loosen(q, h, v); b.x += h.nx * h.d * k; b.z += h.nz * h.d * k; if (v > 3) { this.noise(q, v); pl.arms?.dent(q, v * .8, h.x, h.z); } }
+  }
+  crunch(h, v, pl) { // sparks, noise and a dent
+    const now = performance.now(), c = h.c; pl.cam.shake = Math.max(pl.cam.shake, Math.min(.8, v * .03)); if (v > 3) pl.fx.sparks(P.set(h.x, pl.pos.y, h.z), Math.min(26, 5 + (v | 0)), 8 + v * .55, .55); if (!(c.cd > now - 160)) pl.audio?.crash(v); c.cd = now; if (!(c.toot > now) && c.m !== undefined) { c.toot = now + 2500; if (Math.random() < .7) pl.audio?.honk(6, .35); } pl.arms?.dent(c, v * (pl.form === 'car' ? 1 : .8), h.x, h.z);
   }
   people3d(s) {
     const N = 160, mk = (geo, key, ski) => { const m = new THREE.InstancedMesh(geo, null, N); geo.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('aW', new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2)); const mt = bitMat({ key, vPars: 'attribute vec3 aCol; attribute vec2 aW; varying vec3 vCol;', vBody: `vCol=aCol; if(aGlow>9.){ float arm=step(11.5,aGlow), sg=(aGlow<10.5||aGlow>11.5&&aGlow<12.5)?1.:-1.; float py=arm>.5?1.42:.82; float an=sin(aW.x)*sg*.62*min(aW.y,1.); ${ski ? 'an=arm>.5?-.7:.25;' : 'if(arm>.5&&aW.y>1.5) an=2.7+sin(uTime*9.+aW.x)*.3;'} float ca=cos(an),sa=sin(an); vec3 q=transformed; q.y-=py; transformed.yz=vec2(q.y*ca-q.z*sa+py,q.y*sa+q.z*ca); }`, fColor: `if(max(bc.r,max(bc.g,bc.b))>.99&&min(bc.r,min(bc.g,bc.b))<.01){ float h=fract(dot(vCol,vec3(127.1,311.7,74.7))), h2=fract(h*17.3); // every person gets a different mix of clothes, skin and hair

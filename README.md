@@ -19,7 +19,7 @@ Needs Node 20 or newer and a browser with WebGL2. `npm run build` writes the sit
 | W A S D | Move, steer, bank |
 | Shift | Sprint or boost |
 | Space | Jump jets, handbrake, climb |
-| C | Dive (F-35) |
+| C | Dive (F-35), look behind (Mustang) |
 | Left mouse or G | Fire (mech, F-35) |
 | Right mouse | Aim |
 | Z, X or 4 to 8 | Change weapon: guns, rockets, missiles, bombs, laser |
@@ -38,13 +38,15 @@ Plug in or pair the controller, then press any button.
 | D-pad down | Choose a radio station |
 | Left stick | Walk, steer, fly |
 | RT, LT | Mech: fire and aim. Mustang: gas and brake. F-35: throttle up and down |
-| RB | Mech and F-35: fire. Mustang: boost |
-| X, B | Weapon before, next weapon. In the Mustang, B is the horn. In menus, B goes back |
+| RB | Mech and F-35: fire. Mustang: handbrake |
+| X, B | Weapon before, next weapon. In the Mustang, look behind and horn. In menus, B goes back |
 | A | Jump jets, handbrake, climb |
-| LB, or press LS | Sprint, boost, afterburner |
+| LB | Sprint, boost, afterburner. Pressing the left stick does the same, but in the Mustang it is the horn |
 | Y | Next radio station, hold it to move time forward |
 | Right stick | Look. Press to change camera |
 | View, Menu | Map and travel, menu |
+
+To drift in the Mustang, turn in, tap the handbrake (RB, A or Space) and stay on the gas. Steering sets the angle of the slide, letting go straightens the car.
 
 Vibration and flight stick direction are in the menu, and so are separate volumes for effects and for engine and wind.
 

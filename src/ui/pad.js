@@ -51,8 +51,8 @@ export class Pad {
   }
   // ---- playing
   read(input, form, dt) { // adds the controller on top of the keyboard
-    if (!this.active) return; const k = dt * 60, jet = form === 'jet', car = form === 'car'; if (this.lx) input.x = car ? curve(this.lx) : this.lx; if (car || jet) { if (this.rt || this.lt) input.y = this.rt - this.lt; } else if (this.ly) input.y = -this.ly;
-    if (jet && this.ly) input.p = curve(this.ly) * (this.invert ? -1 : 1); input.mx += curve(this.rx) * 17 * k; input.my += curve(this.ry) * 12 * k; if (this.is(B.A)) input.up = input.brake = true; if (this.is(B.LS) || this.is(B.LB) || car && this.is(B.RB)) input.boost = true;
+    if (!this.active) return; const k = dt * 60, jet = form === 'jet', car = form === 'car'; if (this.lx) input.x = car ? curve(this.lx) : this.lx; if (car || jet) { if (this.rt || this.lt) input.y = this.rt - this.lt; input.gas = Math.max(input.gas, this.rt); input.stop = Math.max(input.stop, this.lt); } else if (this.ly) input.y = -this.ly;
+    if (jet && this.ly) input.p = curve(this.ly) * (this.invert ? -1 : 1); input.mx += curve(this.rx) * 17 * k; input.my += curve(this.ry) * 12 * k; if (this.is(B.A)) input.up = input.brake = true; if (car && this.is(B.RB)) input.brake = true; if (this.is(B.LB) || !car && this.is(B.LS)) input.boost = true; if (car && this.is(B.X)) input.back = true;
     if (!car && (this.is(B.RB) || !jet && this.rt > .3)) input.fire = true; if (!car && !jet && this.lt > .3) input.aim = true;
   }
   rumble(strong, weak, ms) { if (!this.active || !this.rumbleOn) return; const v = this.g?.vibrationActuator; try { v?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch?.(() => {}); } catch { /* not every pad can */ } }

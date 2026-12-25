@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { U } from '../world/materials.js';
 import { FXV, FXF } from '../render/post.js';
+import { Tracks } from './tracks.js';
 // One pool of small billboards for dust, smoke, fire, sparks and tracers, plus the exhaust flames.
 // Living ones are packed at the front of the arrays and drawn back to front.
 const MAX = 3600, W = 16, BINS = 512;
 export const K = { soft: 0, glow: 1, puff: 2, fire: 3, streak: 4 };
+const SMOKE = [.84, .83, .85], WHITE = [.93, .95, 1], EARTH = [.56, .45, .31];
 const V3 = THREE.Vector3, R = Math.random, F64 = (n = 1) => new Float64Array(MAX * n), F32 = (n = 1) => new Float32Array(MAX * n);
 
 const NOISE = `float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -19,7 +21,7 @@ export class FX {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); 'ABCD'.split('').forEach((c, i) => g.setAttribute('i' + c, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0;
     this.m = overMat({ uL: { value: new THREE.Color() }, uK: { value: new THREE.Color() }, uD: { value: new V3() } }, engine.post.fxU,
       `attribute vec4 iA,iB,iC,iD; varying vec4 vC; varying vec2 vQ; flat varying vec4 vK, vF;
-      void main(){ vec3 c=(viewMatrix*vec4(iA.xyz,1.)).xyz, o; float s=iA.w*.5; vec2 q=position.xy; vQ=q; vC=iB; vK=vec4(iC.w,iD.x,iD.y,s); vF=haze(iA.xyz-cameraPosition);
+      void main(){ vec3 c=(viewMatrix*vec4(iA.xyz,1.)).xyz, o; float s=iA.w*.5; vec2 q=position.xy; vQ=q; vC=iB; if(iC.w<3.5&&iC.w>1.5) vC.a*=smoothstep(.7,4.2,-c.z); vK=vec4(iC.w,iD.x,iD.y,s); vF=haze(iA.xyz-cameraPosition);
         if(iC.w>3.5){ vec3 d=(viewMatrix*vec4(iC.xyz,0.)).xyz; float L=length(d); d=L>.001?d/L:vec3(0.,1.,0.); vec3 sd=cross(d,normalize(c)); float sl=length(sd); sd=sl>.001?sd/sl:vec3(1.,0.,0.); float w=max(s,-c.z*.0011); o=d*q.y*iD.w*.5+sd*q.x*w; }
         else { o=vec3(q*s,0.); if(iC.w>1.5){ o.xy*=1.12; vQ*=1.12; } }
         vec3 p=c+o; vZ=-p.z; gl_Position=projectionMatrix*vec4(p,1.); }`,
@@ -36,7 +38,7 @@ export class FX {
         gl_FragColor=vec4(mix(c,vF.rgb,vF.a)*a,a); }`);
     this.pts = new THREE.Mesh(g, this.m); this.pts.frustumCulled = false; this.pts.renderOrder = 20; engine.over.add(this.pts);
     const flame = () => { const G = new THREE.ConeGeometry(1, 1, 14, 6, true); G.translate(0, -.5, 0); G.rotateX(-Math.PI / 2); const m = new THREE.Mesh(G, overMat({ uK: { value: 0 } }, engine.post.fxU, 'varying float vL; uniform float uTime; void main(){ vL=position.z; vec3 p=position; p.xy*=1.+.12*sin(uTime*60.+p.z*9.); vec4 q=modelViewMatrix*vec4(p,1.); vZ=-q.z; gl_Position=projectionMatrix*q; }', 'varying float vL; uniform float uK,uTime; void main(){ if(gap()<0.) discard; float z=clamp(vL,0.,1.); float r=.55+.45*sin(z*26.-uTime*30.); vec3 c=mix(vec3(.55,.75,1.6),vec3(2.2,.9,.35),smoothstep(0.,.5,z)); gl_FragColor=vec4(c*(1.-z)*(1.-z)*(.6+.4*r)*uK,0.); }')); m.frustumCulled = false; m.renderOrder = 21; engine.over.add(m); return m; };
-    this.flames = [flame(), flame(), flame()]; this.fl = 0;
+    this.flames = [flame(), flame(), flame()]; this.fl = 0; this.tracks = new Tracks(engine);
   }
   // o: l life, s0 s1 size, cool 0 to .8 for flames that start orange, c colour, a opacity, g gravity, drag, k kind (or glow), len streak length
   emit(p, v, o) {
@@ -44,7 +46,16 @@ export class FX {
     this.t[i] = -(o.wait || 0); this.l[i] = o.l; this.s[i * 2] = o.s0; this.s[i * 2 + 1] = o.s1; this.c[b] = o.c[0]; this.c[b + 1] = o.c[1]; this.c[b + 2] = o.c[2]; this.c[b + 3] = o.a; this.o[b] = o.g || 0; this.o[b + 1] = o.drag ?? 1.5; this.o[b + 2] = o.cool || 0; this.o[b + 3] = o.len || 0; this.k[i] = o.k ?? (o.glow ? 1 : 0); this.r[i] = R();
   }
   dust(p, n, road) { const snow = p.y > U.uSnow.value, c = snow ? [.9, .93, 1] : road ? [.55, .52, .52] : [.62, .47, .33]; for (let i = 0; i < n; i++) { const a = R() * 6.28, r = 1 + R() * 4; this.emit(_p.set(p.x + Math.cos(a) * .8, p.y + .2, p.z + Math.sin(a) * .8), _v.set(Math.cos(a) * r, .6 + R() * 1.8, Math.sin(a) * r), { l: .8 + R() * .9, s0: .7, s1: 3.4, c, a: .34, g: -.2 }); } }
-  tyre(pl, road) { const s = R() < .5 ? -1 : 1, F = pl.forward(_f), snow = pl.pos.y > U.uSnow.value; _p.set(pl.pos.x - F.x * 1.3 - F.z * s * .8, pl.pos.y + .15, pl.pos.z - F.z * 1.3 + F.x * s * .8); this.emit(_p, _v.set(pl.vel.x * .25 + R() - .5, .5 + R(), pl.vel.z * .25 + R() - .5), { l: .7 + R() * .8, s0: .5, s1: road ? 2.4 : 3.6, c: snow ? [.92, .95, 1] : road ? [.8, .78, .78] : [.68, .52, .36], a: road ? .25 : .42, g: -.3 }); }
+  tyres(pl, dt) { // smoke where rubber burns, dust on loose ground, and the lines the wheels leave behind
+    const D = pl.drive, V = pl.vel, P = pl.pos, N = pl.up, sp = Math.hypot(V.x, V.z), T = this.tracks; if (!pl.grounded) { T.lift(); return; } const paved = pl.paved && pl.under.soft < .2, snow = !pl.paved && P.y > U.uSnow.value, fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), hot = Math.min(1, Math.max(0, (D.scrub - 2.2) / 8)), lock = pl.pedals.brake > .8 && D.ax < -8 && sp > 6 ? .3 : 0, col = paved ? SMOKE : snow ? WHITE : pl.arms ? pl.arms.wreck.soil(P.x, P.z) : EARTH;
+    const thin = D.burn || D.lock ? 1 : .45 + .55 * D.drift; // a hard start smokes less than a slide, so the car stays in sight
+    this.hot = hot > (this.hot || 0) ? hot : (this.hot || 0) + (hot - (this.hot || 0)) * Math.min(1, dt * 7);
+    for (let k = 0; k < 4; k++) {
+      const rear = k > 1, a = rear ? -1.32 : 1.42, b = (k & 1 ? .80 : -.80), x = fx * a - fz * b, z = fz * a + fx * b, y = P.y - (N.x * x + N.z * z) / Math.max(.3, N.y); T.mark(k, P.x + x, y, P.z + z, N, paved ? (rear ? Math.min(.72, this.hot * 1.1) : lock) : sp > .6 ? .26 : 0, paved);
+      const rate = paved ? (rear && hot > .06 ? (5 + 21 * hot) * (.4 + .6 * thin) : 0) : sp > 3 || hot > .1 ? (2 + sp * .42 + hot * 22) * (rear ? 1 : .35) : 0; let n = rate * dt + R() | 0; n = Math.min(n, 3);
+      while (n--) { const q = R(), kick = paved ? 0 : hot * 4, back = Math.min(6, Math.max(0, D.spin) * .22) + kick; this.emit(_p.set(P.x + x - V.x * dt * q, y + .18, P.z + z - V.z * dt * q), _v.set(V.x * .16 - fx * back + (R() - .5) * 1.6, .5 + R() * (paved ? 1 : 1.6), V.z * .16 - fz * back + (R() - .5) * 1.6), { l: paved ? .45 + hot * .75 + R() * .5 : .6 + R() * .7, s0: .3 + hot * .25, s1: paved ? 1.1 + hot * 1.5 + R() * .7 : 1.5 + sp * .04 + R(), c: col, a: paved ? (.20 + hot * .30) * thin : .42, k: K.puff, drag: 1.6, g: -.25 }); }
+    }
+  }
   sparks(p, n, sp = 14, dy = .8) { for (let i = 0; i < n; i++) this.emit(_p.set(p.x, p.y + dy, p.z), _v.set((R() - .5) * sp, R() * sp * .6, (R() - .5) * sp), { l: .25 + R() * .4, s0: .10, s1: .04, c: [3, 1.6, .5], a: 1, g: 14, k: 4, len: .9, drag: .6 }); }
   burst(pl, n) { const b = pl.pos; for (let i = 0; i < n; i++) { const a = R() * 6.28, h = .4 + R() * 3.6; this.emit(_p.set(b.x + Math.cos(a) * 1.2, b.y + h, b.z + Math.sin(a) * 1.2), _v.set(pl.vel.x + Math.cos(a) * (3 + R() * 9), pl.vel.y + R() * 7, pl.vel.z + Math.sin(a) * (3 + R() * 9)), { l: .35 + R() * .5, s0: .20, s1: .02, c: i % 3 ? [2.6, 1.5, .6] : [.6, 2, 2.6], a: 1, g: 9, glow: 1, drag: .8 }); } if (pl.grounded) this.dust(b, 14, false); }
   wash(p, gy) { const a = R() * 6.28; this.emit(_p.set(p.x + Math.cos(a) * 2, gy + .3, p.z + Math.sin(a) * 2), _v.set(Math.cos(a) * 15, 1, Math.sin(a) * 15), { l: 1, s0: 1.2, s1: 6, c: [.7, .56, .42], a: .22, drag: 1.8 }); }
@@ -63,6 +74,7 @@ export class FX {
     this.emit(hot ? _w.set(p.x, p.y + s * .7, p.z) : p, _v.set((R() - .5) * s * .6 + .9, s * (1 + R() * .6), (R() - .5) * s * .6 + .5), { wait: hot ? .15 : 0, l: 2.2 + R() * 1.6, s0: s * .4, s1: s * (1.5 + R()), c: [g, g * .94, g * .92], a: .85, k: 2, drag: .35, g: -.4 }); }
 
   update(dt, pl) {
+    this.tracks.update(dt);
     const e = this.e, o = e.world.origin, m = this.m.uniforms, { p, v, t, l, s, c, k, r } = this, O = this.o; m.uL.value.copy(U.uSunCol.value).multiplyScalar(.62); m.uK.value.copy(U.uSkyB.value).lerp(U.uSkyA.value, .4).multiplyScalar(.50); m.uD.value.copy(U.uSunDir.value).transformDirection(e.cam.matrixWorldInverse);
     for (let i = 0; i < this.n;) { // retire the dead by moving the last one into their place
       t[i] += dt; if (t[i] >= l[i]) { const j = --this.n; if (i !== j) { for (let q = 0; q < 3; q++) { p[i * 3 + q] = p[j * 3 + q]; v[i * 3 + q] = v[j * 3 + q]; } for (let q = 0; q < 4; q++) { c[i * 4 + q] = c[j * 4 + q]; O[i * 4 + q] = O[j * 4 + q]; } s[i * 2] = s[j * 2]; s[i * 2 + 1] = s[j * 2 + 1]; t[i] = t[j] - dt; l[i] = l[j]; k[i] = k[j]; r[i] = r[j]; } continue; }

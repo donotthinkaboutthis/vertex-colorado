@@ -179,26 +179,31 @@ export class World {
   coverAt(x, z) { const t = this.tileAt(x, z); return t ? t.cover[Math.round((z - t.wz) / STEP) * V + Math.round((x - t.wx) / STEP)] : C.grass; }
   // Best road under a point. yRef picks the right deck where roads cross.
   roadAt(x, z, yRef, extra = 0) {
-    let best = null, bs = 1e9; const seen = [];
-    for (const [a, b] of AROUND) { // roads can lie just over a tile border
-      const t = this.tileAt(x + a, z + b); if (!t || seen.includes(t)) continue; seen.push(t);
+    let n = 0, nt = 0, b = null;
+    for (const [a, e] of AROUND) { // roads can lie just over a tile border
+      const t = this.tileAt(x + a, z + e); if (!t || t === _ts[0] && nt > 0 || t === _ts[1] && nt > 1 || t === _ts[2] && nt > 2 || t === _ts[3] && nt > 3) continue; _ts[nt++] = t;
       const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gr.d, L = t.lines, p = L.pts;
       for (let c = t.gr.o[k0], e = t.gr.o[k0 + 1]; c < e; c += 2) {
-        const i = D[c], kd = L.kind[i]; if (kd === 11 || kd === 14) continue; const k = D[c + 1] * 3, ex = p[k + 3] - p[k], ez = p[k + 5] - p[k + 2], LL = ex * ex + ez * ez || 1e-6; let f = ((lx - p[k]) * ex + (lz - p[k + 2]) * ez) / LL; f = f < 0 ? 0 : f > 1 ? 1 : f;
+        const i = D[c], kd = L.kind[i]; if (kd === 11 || kd === 14) continue; const q = D[c + 1], k = q * 3, ex = p[k + 3] - p[k], ez = p[k + 5] - p[k + 2], LL = ex * ex + ez * ez || 1e-6; let f = ((lx - p[k]) * ex + (lz - p[k + 2]) * ez) / LL; f = f < 0 ? 0 : f > 1 ? 1 : f;
         const dx = lx - p[k] - ex * f, dz = lz - p[k + 2] - ez * f, d = Math.hypot(dx, dz), hw = roadWidth(kd, L.flags[i]) / 2; if (d > hw + extra) continue;
-        const y = p[k + 1] + (p[k + 4] - p[k + 1]) * f; if (y > yRef + 2.6) continue; const s = Math.abs(yRef - y) + Math.max(0, d - hw) * 2 + kd * .05; if (s >= bs) continue;
-        bs = s; const l = Math.sqrt(LL); best = { y: y + .07 + .012 * (10 - Math.min(kd, 10)), kind: kd, flags: L.flags[i], name: L.names[L.name[i]], d, hw, dx: ex / l, dz: ez / l, cx: x - dx, cz: z - dz, i, t };
+        const y = p[k + 1] + (p[k + 4] - p[k + 1]) * f; if (y > yRef + 2.6) continue; const s = d + (yRef - y > 3.4 ? 9 : 0); // of each road line only the nearest piece counts, not the one ahead that is already higher up
+        let r = null; for (let m = 0; m < n; m++) if (_rs[m].i === i && _rs[m].t === t) { r = _rs[m]; break; } if (!r) { if (n === _rs.length) _rs.push({}); r = _rs[n++]; r.t = t; r.i = i; r.s = 1e9; } if (s >= r.s) continue;
+        r.s = s; r.q = q; r.d = d; r.hw = hw; r.y = y; r.kd = kd; r.dx = dx; r.dz = dz; r.ex = ex; r.ez = ez; r.lx = lx; r.lz = lz;
       }
     }
-    return best;
+    if (!n) return null; let bs = 1e9;
+    for (let m = 0; m < n; m++) { const r = _rs[m]; level(r); const s = Math.abs(yRef - r.y) + r.d * .12 + Math.max(0, r.d - r.hw) * 2 + r.over + r.kd * .05 + (r.kd > 7 && r.kd < 11 ? 1.5 : 0); if (s < bs) { bs = s; b = r; } }
+    // where roads join or run into one another the surface goes from one to the other without a step
+    let y = b.y; if (n > 1) { const c = b.kd > 7 && b.kd < 11; let Y = 0, W = 0; for (let m = 0; m < n; m++) { const r = _rs[m]; if (c !== (r.kd > 7 && r.kd < 11)) continue; const u = (r.hw + .3 - r.d) / 1.5, v = 1 - r.over, h = (1.5 - Math.abs(r.y - b.y)) * 2; if (h <= 0) continue; const w = 1e-4 + (u < 0 ? 0 : u > 1 ? 1 : u) * (v < 0 ? 0 : v) * (h > 1 ? 1 : h); Y += r.y * w; W += w; } y = Y / W; }
+    const L = b.t.lines, l = Math.hypot(b.ex, b.ez) || 1; return { y, kind: b.kd, flags: L.flags[b.i], name: L.names[L.name[b.i]], d: b.d, hw: b.hw, dx: b.ex / l, dz: b.ez / l, cx: x - b.dx, cz: z - b.dz, i: b.i, t: b.t };
   }
   joins(x, z, cb) { // every street that starts or ends at this point: cb(tile, line, direction to travel along it)
     const seen = []; for (const [a, b] of AROUND) { const t = this.tileAt(x + a, z + b); if (!t || seen.includes(t)) continue; seen.push(t); const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gr.d, L = t.lines, p = L.pts; for (let c = t.gr.o[k0], e = t.gr.o[k0 + 1]; c < e; c += 2) { const i = D[c], k = D[c + 1]; if (L.kind[i] > 6) continue; if (k === L.off[i] && Math.abs(p[k * 3] - lx) + Math.abs(p[k * 3 + 2] - lz) < .4) cb(t, i, 1); if (k + 2 === L.off[i + 1] && Math.abs(p[k * 3 + 3] - lx) + Math.abs(p[k * 3 + 5] - lz) < .4) cb(t, i, -1); } }
   }
   // Ground for a body at height y: decks, tunnels, roads, then terrain
   surface(x, z, y, out = {}) {
-    const g = this.heightAt(x, z), r = this.roadAt(x, z, y); out.road = r; out.terrain = g; out.y = g;
-    if (r) { if (r.flags & (BRIDGE | TUNNEL)) out.y = r.flags & TUNNEL || r.y > g || y < g - 3 ? r.y : g; else if (Math.abs(r.y - g) < 3) out.y = Math.max(r.y, Math.min(g, r.y + .12)); }
+    const g = this.heightAt(x, z), r = this.roadAt(x, z, y, 1.3), on = r && r.d <= r.hw; out.road = on ? r : null; out.terrain = g; out.y = g; if (!r) return out;
+    if (r.flags & (BRIDGE | TUNNEL)) { if (on) out.y = r.flags & TUNNEL || r.y > g || y < g - 3 ? r.y : g; } else if (r.y >= g) out.y = on ? r.y : Math.max(g, r.y - (r.d - r.hw) * .6); else if (on && g - r.y < 3) out.y = Math.min(g, r.y + .12); // beside the road a short shoulder leads down to the ground
     return out;
   }
   sunAt(p, L) { let v = 1, s = 420; const h = Math.hypot(L.x, L.z), t = L.y / Math.max(h, .001); for (let i = 0; i < 13; i++) { const over = (this.coarseAt(p.x + L.x / h * s, p.z + L.z / h * s) - (p.y + t * s + 25)) / (s * .03 + 22); v = Math.min(v, 1 - Math.max(0, Math.min(1, over))); s *= 1.36; } return v; }
@@ -208,3 +213,18 @@ export class World {
   }
 }
 const AROUND = [[0, 0], [-10, 0], [10, 0], [0, -10], [0, 10]], cl = (v) => (v < 0 ? 0 : v > 1983 ? 31 : v >> 6), cellOf = (x, z) => cl(z) * 32 + cl(x);
+const _ts = [], _rs = []; // tiles and roads under the point roadAt() looks at
+// Height of a road's surface as it is drawn: between the two cross sections around this point, which in a bend are not square to the
+// road. Also says how far beyond the end of its line the point lies.
+function level(r) {
+  const L = r.t.lines, p = L.pts, a = L.off[r.i], z = L.off[r.i + 1] - 1, { lx, lz } = r; let q = r.q, f = 0, back = false; r.over = 0;
+  for (let m = 0; m < 6; m++) {
+    const k = q * 3; let ex = p[k + 3] - p[k], ez = p[k + 5] - p[k + 2]; const l = Math.hypot(ex, ez) || 1e-3; ex /= l; ez /= l; let nx = ex, nz = ez, c = 1;
+    if (q > a) { const x = p[k] - p[k - 3], y = p[k + 2] - p[k - 1], h = Math.hypot(x, y) || 1e-3, u = 1 + (x * ex + y * ez) / h; if (u > .5) { nx = ex + x / h; nz = ez + y / h; c = u; } } const A = ((lx - p[k]) * nx + (lz - p[k + 2]) * nz) / c; nx = ex; nz = ez; c = 1;
+    if (q + 1 < z) { const x = p[k + 6] - p[k + 3], y = p[k + 8] - p[k + 5], h = Math.hypot(x, y) || 1e-3, u = 1 + (x * ex + y * ez) / h; if (u > .5) { nx = ex + x / h; nz = ez + y / h; c = u; } } const B = ((p[k + 3] - lx) * nx + (p[k + 5] - lz) * nz) / c;
+    if (A < 0) { if (q > a) { if (m && !back) { f = 0; break; } back = true; q--; continue; } r.over = -A; f = 0; break; }
+    if (B < 0) { if (q + 1 < z) { if (back) { f = 1; break; } q++; continue; } r.over = -B; f = 1; break; }
+    f = A / (A + B || 1); break;
+  }
+  const k = q * 3; r.y = p[k + 1] + (p[k + 4] - p[k + 1]) * f + .07 + .012 * (10 - Math.min(r.kd, 10));
+}
