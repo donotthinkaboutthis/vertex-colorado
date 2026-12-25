@@ -1,6 +1,6 @@
 """Paints the ground: satellite colours without the houses and roads the game draws itself, smoothed like brush strokes, and in towns a mask
 of paved ground from the brightness of the laser survey. One file per tile in the out dir, plus WORK/far.npy for the distance.
-Usage: python3 -I 11_ground.py <lidar dir> <roof dir> <out dir> [workers] [tile ...]"""
+Usage: python3 -I 08_ground.py <lidar dir> <roof dir> <out dir> [workers] [tile ...]"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 import pickle, time, shapely, io

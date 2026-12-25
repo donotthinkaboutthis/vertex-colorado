@@ -1,5 +1,5 @@
 """Pulls lidar for every tile with buildings: roof points per footprint, plus ground and canopy rasters.
-Usage: python3 -I 6_lidar.py <out dir> [workers] [tile ...]"""
+Usage: python3 -I 04_lidar.py <out dir> [workers] [tile ...]"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 import io, json, time, traceback, shapely, laspy, bld

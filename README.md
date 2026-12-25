@@ -49,21 +49,33 @@ Vibration and flight stick direction are in the menu.
 
 ## Hosting
 
-The site is static. On Cloudflare Pages use build command `npm run build` and output folder `dist`. The prebuilt map lives in `public/world` (about 87 MB in 3,750 small files).
+The site is static. On Cloudflare Pages use build command `npm run build` and output folder `dist`. The prebuilt map lives in `public/world` (about 135 MB in 3,800 small files, the largest is 200 KB).
 
 ## How the map is made
 
-Scripts in `tools/` download the open data, then cut it into tiles. Run them in number order.
+Scripts in `tools/` download the open data, then cut it into tiles. Run them in number order. Steps 04 to 08 take folders, for example:
 
-- Elevation: USGS 3DEP through AWS Terrain Tiles
-- Roads, buildings, water, lifts, ski runs and places: Overture Maps, including OpenStreetMap data
+```
+python3 tools/04_lidar.py ~/gis/lidar/
+python3 tools/05_roofs.py ~/gis/lidar/ ~/gis/roof/
+python3 tools/06_trees.py ~/gis/lidar/ ~/gis/roof/
+python3 tools/08_ground.py ~/gis/lidar/ ~/gis/roof/ ~/gis/ground/
+```
+
+- Elevation: USGS 3DEP through [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+- Roads, buildings, water, lifts, ski runs and places: [Overture Maps](https://overturemaps.org), including OpenStreetMap data
+- Roof shapes, building heights and single trees: laser surveys from the [USGS 3DEP lidar collection](https://registry.opendata.aws/usgs-lidar/)
+- Ground colors: [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/) satellite pictures from late summer 2023, simplified until they look painted
 - Forest and ground cover: ESA WorldCover 2021
+
+All of it is free to use and needs no key. The laser points become clean, simple roofs (gable, hip, flat with steps), so the city keeps its cartoon look.
 
 ## Credits
 
 - (c) OpenStreetMap contributors, Overture Maps Foundation. Map data under the ODbL.
 - ESA WorldCover 2021, contains modified Copernicus Sentinel data, CC BY 4.0.
-- Terrain Tiles hosted on AWS, with USGS 3DEP elevation.
+- Terrain Tiles hosted on AWS, with USGS 3DEP elevation. Lidar by the U.S. Geological Survey, public domain.
+- Contains modified Copernicus Sentinel data 2023.
 - Overpass font, SIL Open Font License.
 - Radio streams belong to their stations: Colorado Public Radio, KUNC and The Colorado Sound.
 

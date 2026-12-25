@@ -1,5 +1,5 @@
 """One clear late summer picture of the whole map from Sentinel-2, 8 m per pixel, saved as WORK/sat.npy.
-Contains modified Copernicus Sentinel data 2023. Usage: python3 -I 9_satellite.py"""
+Contains modified Copernicus Sentinel data 2023. Usage: python3 -I 07_satellite.py"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 CA = os.path.expanduser('~/.ccr/ca-bundle.crt')

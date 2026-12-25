@@ -1,5 +1,5 @@
 """Turns the lidar points of every footprint into clean parts: pitched boxes for houses, stacked outlines for flat buildings.
-Usage: python3 -I 8_roofs.py <lidar dir> <out dir> [workers] [tile ...]\nWith REDO=1 in the environment only the bigger buildings of finished tiles are fitted again."""
+Usage: python3 -I 05_roofs.py <lidar dir> <out dir> [workers] [tile ...]\nWith REDO=1 in the environment only the bigger buildings of finished tiles are fitted again."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 import shapely, time, traceback, roofit as rf

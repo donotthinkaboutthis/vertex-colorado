@@ -1,5 +1,5 @@
 """Finds single trees with their heights in the lidar canopy of towns. Forests stay procedural. Saves WORK/trees.pkl.
-Usage: python3 -I 10_trees.py <lidar dir> <roof dir> [workers] [tile ...]"""
+Usage: python3 -I 06_trees.py <lidar dir> <roof dir> [workers] [tile ...]"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 import pickle, time, shapely
