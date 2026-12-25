@@ -21,6 +21,23 @@ function seats(p) { // the seventy rows of Red Rocks climb west between Ship Roc
   const wood = hex('#b98a63'), stone = hex('#c9a084'), aisle = hex('#a5775c'); for (let i = 0; i < 35; i++) { const f = i / 34, x = 38 - i * 2.46, y = -13.2 + i * .94, w = 58 + 27 * Math.sin((f * .86 + .1) * Math.PI), z = -4 + 5 * f; p.box(x, y - 1.1, z, 2.5, 2.4, w, i % 2 ? stone : aisle); for (let k = -1; k <= 1; k++) p.box(x - .55, y + .34, z + k * w / 3, .95, .42, w / 3 - 1.5, wood); }
   p.soft(46, -13.6, -13, 14, 2, 30, .3, hex('#6d5a50'));
 }
+// Playing fields, laid on the flat lawn inside the measured stadium bowls. -z is north, lines a little wider than real ones
+const G1 = hex('#6f9a48'), G2 = hex('#7fab54'), LINE = hex('#f6f4ec'), CLAY = hex('#b9774c');
+const strip = (p, x, z, w, l, col, y = .1, ry = 0) => p.box(x, y - .05, z, w, .1, l, col, { ry });
+const frame = (p, w, l, t, y) => { for (const s of [-1, 1]) { strip(p, s * w / 2, 0, t, l + t, LINE, y); strip(p, 0, s * l / 2, w + t, t, LINE, y); } };
+const ring = (p, x, z, r, t, y) => { for (let i = 0; i < 28; i++) { const a = (i + .5) / 28 * 6.2832; strip(p, x + Math.sin(a) * r, z - Math.cos(a) * r, 6.2832 * r / 28 + .1, t, LINE, y, -a); } };
+function gridiron(p) { // 120 by 53 yards
+  const Y = .9144, W = 160 / 3 * Y; for (let i = 0; i < 12; i++) strip(p, 0, (i - 5.5) * 10 * Y, W, 10 * Y, i % 11 ? (i % 2 ? G1 : G2) : hex('#24407c'), .1); for (let i = 0; i <= 20; i++) strip(p, 0, (i * 5 - 50) * Y, W, .3, LINE, .13); frame(p, W + 1.4, 120 * Y + 1.4, 1.4, .12); p.cyl(0, .11, 0, 6.2, .06, 'y', hex('#e2702c'), { s: 32 }).cyl(0, .15, 0, 4.9, .06, 'y', hex('#24407c'), { s: 32 });
+  for (const s of [-1, 1]) p.cyl(0, 1.5, s * 60 * Y, .16, 3, 'y', GOLD, { s: 7 }).cyl(0, 3.05, s * 60 * Y, .1, 5.7, 'x', GOLD, { s: 7 }).cyl(-2.82, 7.6, s * 60 * Y, .08, 9, 'y', GOLD, { s: 6 }).cyl(2.82, 7.6, s * 60 * Y, .08, 9, 'y', GOLD, { s: 6 });
+}
+function pitch(p) { // 110 by 68 metres of soccer
+  for (let i = 0; i < 10; i++) strip(p, 0, (i - 4.5) * 11, 68, 11, i % 2 ? G1 : G2, .1); frame(p, 68, 110, .3, .13); strip(p, 0, 0, 68, .3, LINE, .13); ring(p, 0, 0, 9.15, .3, .13); for (const s of [-1, 1]) for (const [w, d] of [[40.3, 16.5], [18.3, 5.5]]) { strip(p, 0, s * (55 - d), w, .3, LINE, .13); for (const k of [-1, 1]) strip(p, k * w / 2, s * (55 - d / 2), .3, d, LINE, .13); }
+  for (const s of [-1, 1]) p.cyl(0, 2.44, s * 55, .09, 7.4, 'x', WH, { s: 6 }).cyl(-3.66, 1.2, s * 55, .09, 2.5, 'y', WH, { s: 6 }).cyl(3.66, 1.2, s * 55, .09, 2.5, 'y', WH, { s: 6 });
+}
+function diamond(p) { // batters face north, ninety feet from base to base
+  const H = 57, B = 19.4, m = H - 18.4, arc = []; for (let i = 0; i <= 18; i++) { const a = (-105 + 210 * i / 18) / 57.3; arc.push([Math.sin(a) * 28.5, .12, m - Math.cos(a) * 28.5]); } p.poly([[3.4, .12, H + 2.4], [-3.4, .12, H + 2.4], ...arc].reverse(), CLAY);
+  strip(p, 0, H - B, 23.4, 23.4, G2, .16, Math.PI / 4); p.cyl(0, .14, m, 2.7, .12, 'y', CLAY, { s: 20 }).cyl(0, .13, H, 3.9, .1, 'y', CLAY, { s: 22 }); strip(p, 0, m, .7, .25, LINE, .26); for (const [x, z] of [[0, H], [B, H - B], [0, H - 2 * B], [-B, H - B]]) strip(p, x, z, .75, .75, LINE, .26, Math.PI / 4); for (const s of [-1, 1]) strip(p, s * 37, H - 37, .3, 104, LINE, .2, -s * Math.PI / 4);
+}
 export function landmarks(add) { // add(lat, lon, part, turn, lift, height of its middle, half width, how much it can take)
   { // the gold dome of the State Capitol, with the size and height the laser measured
     const p = new Part(); p.soft(0, 31, 0, 30, 8, 46, 1, STONE); turned(p, [[13.4, 34], [13.4, 36], [12.2, 36.2], [12.2, 45.6], [13.6, 46], [13.6, 47.4], [12.6, 47.6]], STONE, 32); for (let i = 0; i < 16; i++) { const t = (i + .5) / 16 * 6.2832; p.cyl(Math.cos(t) * 12.9, 41, Math.sin(t) * 12.9, .55, 9.4, 'y', WH, { s: 8 }); }
@@ -38,4 +55,5 @@ export function landmarks(add) { // add(lat, lon, part, turn, lift, height of it
     for (let k = 0; k < 4; k++) { const t = k * Math.PI / 2, c = Math.cos(t), s = Math.sin(t), at = (u, y, d) => [c * u + s * d, y, -s * u + c * d], face = (r, y, d, col, n = 20) => { const P = Array.from({ length: n }, (_, i) => { const a = i / n * 6.2832; return at(Math.cos(a) * r, y + Math.sin(a) * r, d); }); p.poly(P, col); }; for (const u of [-3.1, 0, 3.1]) p.box(c * u + s * 5.42, 71.4, -s * u + c * 5.42, 1.7, 4.6, .06, DK, { ry: t }); face(2.75, 60.6, 7.24, DK); face(2.45, 60.6, 7.29, WH); const hand = (a, l, w2) => { const dx = Math.sin(a), dy = Math.cos(a); p.poly([[-w2, 0], [w2, 0], [w2, l], [-w2, l]].map(([u, v]) => at(u * dy + v * dx, 60.6 - u * dx + v * dy, 7.34)), DK); }; hand(-.9, 1.4, .14); hand(1.05, 2.05, .1); } add(39.7481, -104.99569, p, .785, 0, 80, 9, 260); }
   { // the pink bell tower of Casa Bonita
     const p = new Part(), pk = hex('#ec9ea4'), w = hex('#f7efe2'); p.soft(0, 7.5, 0, 7.4, 17, 7.4, .3, pk).soft(0, 16.4, 0, 8.4, .8, 8.4, .2, w).soft(0, 18.6, 0, 4.6, 4.4, 4.6, .3, pk).soft(0, 20.9, 0, 5.2, .5, 5.2, .15, w); turned(p, Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI / 2; return [Math.cos(a) * 2.1, 21 + Math.sin(a) * 2.6]; }), GOLD, 14); p.cyl(0, 24.6, 0, .14, 2.2, 'y', GOLD, { s: 6 }).ball(0, 25.3, 0, .3, .5, .3, GOLD, { n: 7, m: 5 }); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); p.box(s * 2.31, 18.5, c * 2.31, 1.5, 2.6, .06, DK, { ry: a }).box(s * 3.71, 12.5, c * 3.71, 1.3, 2.6, .06, DK, { ry: a }); } add(39.74171, -105.07071, p, 0, 0, 14, 4, 150); }
+  for (const [f, la, lo] of [[gridiron, 39.74395, -105.02011], [pitch, 39.80572, -104.89182], [diamond, 39.75626, -104.99415]]) { const p = new Part(); f(p); add(la, lo, p, 0, 'roof', 0, 0, 0); }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Q as BQ, PAD } from './buildings.js'; // the packed units and the overhang of building meshes
 // Uniforms every world material shares.
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.5, .3, .5) }, uSnow: { value: 3650 }, uAutumn: { value: .5 }, uNight: { value: 0 },
@@ -112,10 +113,10 @@ U.uBld = { value: byteTex(bldState, 1024, 1024) }; U.uCells = { value: byteTex(c
 export const bldSlot = (tx, tz, i) => ((tx & 7) + (tz & 7) * 8) * 16384 + i;
 const BLD_V = `attribute vec4 aP, aA, aB, aC; uniform sampler2D uBld, uCells;`;
 const BLD_GONE = (far) => `
-  ivec2 bT=ivec2(floor((modelMatrix[3].xz+uOrg.xz+65.)/2048.)); int bI=((bT.x&7)+(bT.y&7)*8)*16384+int(aP.w+.5); float bS=texelFetch(uBld,ivec2(bI&1023,bI>>10),0).r; bool gone=bS>.99;
+  ivec2 bT=ivec2(floor((modelMatrix[3].xz+uOrg.xz+${(PAD + 1).toFixed(1)})/2048.)); int bI=((bT.x&7)+(bT.y&7)*8)*16384+int(aP.w+.5); float bS=texelFetch(uBld,ivec2(bI&1023,bI>>10),0).r; bool gone=bS>.99;
   ${far ? 'int bC=int(aC.w+.5); if(texelFetch(uCells,ivec2((bT.x*8+(bC&7))&63,(bT.y*8+(bC>>3))&63),0).r>.5) gone=true;' : ''} if(gone) transformed=vec3(0.);`;
 // a building coming down: it drops into the ground, breaks up floor by floor and leans away from the hit
-const SINK = '{ vec3 wp=transformed/30.; float k=uFall.x, h=wp.y-uFall.y; float jt=h21(floor(wp.xz*.4)+floor(h*.5)); transformed.y-=30.*(k*k*(uFall.z+4.)*(.75+.5*jt)); transformed.xz+=30.*(vec2(jt,h21(wp.zx*.7))-.5)*k*k*h*.35; transformed.xz+=30.*uLean*h*k*k*.35; }';
+const SINK = `{ vec3 wp=transformed/${BQ.toFixed(1)}; float k=uFall.x, h=wp.y-uFall.y; float jt=h21(floor(wp.xz*.4)+floor(h*.5)); transformed.y-=${BQ.toFixed(1)}*(k*k*(uFall.z+4.)*(.75+.5*jt)); transformed.xz+=${BQ.toFixed(1)}*(vec2(jt,h21(wp.zx*.7))-.5)*k*k*h*.35; transformed.xz+=${BQ.toFixed(1)}*uLean*h*k*k*.35; }`;
 const buildingMaterial = (far, sink) => patch(lambert({}), {
   key: 'bld' + (far ? 'f' : 'n') + (sink ? 's' : ''), vBody: `${sink ? '' : BLD_GONE(far)}
   ${sink ? 'float bS=uFall.w; '+SINK : ''}
@@ -206,7 +207,7 @@ const TREE_F = (sp) => `
   vec3 c=lin(vTC*(.86+.62*vK))*vec3(1.12,1.,.9); ${sp ? `if(vTC.r<.004){ float g=.75+.5*vTC.g; vec3 grn=lin(vec3(.52,.62,.27)*g), gld=lin(vec3(.98,.70,.16)*g); c=mix(grn,gld,smoothstep(.1,.8,uAutumn))*(.7+.45*vK); }
   else { vec3 fall=mix(lin(vec3(.86,.48,.18)),lin(vec3(.90,.68,.24)),fract(vTC.g*41.)); c=mix(c,fall*(.7+.5*vK),uAutumn*.75*step(.35,fract(vTC.r*57.))); }` : ''}
   if(vK<0.) c=lin(${sp ? 'vec3(.78,.74,.66)' : 'vec3(.36,.26,.20)'});
-  float sn=smoothstep(-60.,260.,vW.y-uSnow); c=mix(c,vec3(.86,.89,.97),sn*${sp ? '.55' : '(.25+.6*smoothstep(.25,.9,vK))'});
+  float sn=smoothstep(-60.,260.,vW.y-uSnow); ${sp ? 'if(vK>=0.) c=mix(c,lin(vec3(.66,.59,.56))*(.62+.50*vK),sn*.88);' : ''} c=mix(c,vec3(.86,.89,.97),sn*${sp ? '.90*smoothstep(.36,.86,vK)' : '(.05+.72*smoothstep(.50,1.05,vK))'});
   diffuseColor.rgb=c;`;
 export const treeUniforms = { uCamR: { value: new THREE.Vector3() } };
 export function treeMaterial(sp, lod) {

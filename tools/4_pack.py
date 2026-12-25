@@ -53,8 +53,9 @@ def parts(D, k):
     """[type byte, eave, outline, shape, base angle, a, b, rise, q, touch, underside, colour, mesh]"""
     rows = D['rows'].get(k[0] * 100 + k[1], []); o = np.array(k) * TILE; f = os.path.expanduser(f'~/gis/roof/{k[0] * 100 + k[1]}.pkl'); R = {}; B = []; sky = []; looks = []; nb = 0
     if os.path.exists(f): r, _, out = pickle.load(open(f, 'rb')); assert (r == rows).all(); R = dict(zip(r.tolist(), out)); tn = np.array([q[1] for q in out]); order = np.argsort(np.argsort(tn + np.arange(len(tn)) * 1e-6)) * 255 // max(1, len(tn)); rank = dict(zip(r.tolist(), order.tolist()))
+    bowls = [(r, shapely.polygons(p[1] + o)) for r, (q, *_) in R.items() if q is not None for p in q[1] if p[0] not in 'BP' and len(p) > 6 and np.any(p[6])]; X, Z = D['t'].cx.values, D['t'].cz.values
     for r in rows:
-        if r in D['ghost']: continue
+        if r in D['ghost'] or any(r != w and shapely.contains_xy(g, X[r], Z[r]) for w, g in bowls): continue  # phantom houses on a rock, sheds in the seats of a stadium
         ty = int(D['ty'][r]); q = R.get(r, (None, 0))[0]; A = float(D['t'].area.values[r]); told = D['told'][r]
         if q is not None and D['name'][r] == 'Jeppesen Terminal': q = (q[0], [p for p in q[1] if p[0] != 'P' or p[3] < 17 and p[2] < 19], *q[2:])  # the game has its own tents
         if q is not None and D['name'][r] == 'Daniels And Fisher Tower': q = (q[0], [p for p in q[1] if p[0] != 'P' or p[3] < 60], *q[2:])  # so has the top of the clock tower
