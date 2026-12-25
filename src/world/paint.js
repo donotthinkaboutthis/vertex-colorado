@@ -3,14 +3,14 @@ import { U } from './materials.js';
 // The painted ground. One coarse picture covers the whole map. Every tile near the camera brings a sharper one and, in towns, the
 // distance to the edge of paved ground. 64 tiles share two texture arrays; uLay says which tile sits where and how far it has faded in.
 export const G = 260, P = 515;
-const layers = (n, ch, format) => { const t = new THREE.DataArrayTexture(new Uint8Array(n * n * ch * 64), n, n, 64); t.format = format; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.mipmaps = Array(Math.floor(Math.log2(n)) + 1).fill(null); t.anisotropy = 4; t.needsUpdate = true; return t; };
+const layers = (n, ch, format) => { const t = new THREE.DataArrayTexture(new Uint8Array(n * n * ch * 64), n, n, 64); t.format = format; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.mipmaps = Array(Math.floor(Math.log2(n)) + 1).fill(null); t.anisotropy = ch > 1 ? 1 : 2; t.needsUpdate = true; return t; };
 const slot = (t) => (t.x & 7) + (t.z & 7) * 8;
 export class Paint {
   constructor() {
     this.rgb = U.uGnd.value = layers(G, 4, THREE.RGBAFormat); this.pav = U.uPav.value = layers(P, 1, THREE.RedFormat); this.lay = new Float32Array(256).fill(-1); this.todo = []; this.own = []; this.fading = new Set();
     const t = this.tab = U.uLay.value = new THREE.DataTexture(this.lay, 8, 8, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;
   }
-  async init(url) { const r = await fetch(url), b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(b); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; U.uFar.value = t; }
+  async init(url) { const r = await fetch(url), b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(b); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 2; t.needsUpdate = true; U.uFar.value = t; }
   // The smaller copies of a layer come ready made from the worker: letting the card make them would redo all 64 layers for every new tile.
   put(tex, i, n, ch, all) {
     tex.image.data.set(all.subarray(0, n * n * ch), i * n * n * ch); tex.addLayerUpdate(i); tex.needsUpdate = true; const r = this.r, gl = r.getContext(), A = gl.TEXTURE_2D_ARRAY; r.initTexture(tex); r.state.bindTexture(A, r.properties.get(tex).__webglTexture); r.state.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
