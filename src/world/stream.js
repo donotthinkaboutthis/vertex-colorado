@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { TILE, N, V, STEP, TX, TZ, WORLD_W, WORLD_D, C, BRIDGE, TUNNEL, roadWidth, fetchGz, decodeNode } from './format.js';
 import { U, terrainMat, roadMat, waterMat, treeMaterial, buildingFar, buildingNear, buildingFarDepth, buildingNearDepth, bldState, cellState, bldSlot } from './materials.js';
-import { coniferGeo, broadleafGeo, coneGeo, blobGeo } from './plants.js';
+import { coniferGeo, broadleafGeo, coneGeo, puffGeo, blobGeo } from './plants.js';
 import { Q as BQ, PAD } from './buildings.js';
+import { Paint } from './paint.js';
 
 const I = (() => { // one shared index: the 128 x 128 grid plus skirts
   const a = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * V + i; a.push(k, k + V, k + 1, k + 1, k + V, k + V + 1); }
@@ -20,22 +21,22 @@ export class World {
     const g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.updateMatrixWorld = () => {}; scene.add(g); // these meshes have no children and place themselves
     const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     this.workers = Array.from({ length: n }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.busy = 0; w.postMessage({ type: 'init', base: new URL(base, location.href).href }); w.onmessage = (e) => this.done(w, e.data); return w; });
-    this.index = new THREE.BufferAttribute(I, 1); this.drawn = [];
+    this.index = new THREE.BufferAttribute(I, 1); this.drawn = []; this.paint = new Paint();
     this.treeLod = { near: new THREE.Vector4(0, 260, 0, 0), mid: new THREE.Vector4(260, 1500, 0, 0), far: new THREE.Vector4(1500, 1e6, 0, 0) };
     this.setQuality(quality);
     this.tm = [0, 1].map((s) => ({ near: treeMaterial(s, this.treeLod.near), mid: treeMaterial(s, this.treeLod.mid), far: treeMaterial(s, this.treeLod.far) }));
-    this.geo = [{ near: coniferGeo(), mid: coneGeo(5, 2), far: coneGeo(3, 1) }, { near: broadleafGeo(), mid: blobGeo(0), far: blobGeo(0) }];
+    this.geo = [{ near: coniferGeo(), mid: coneGeo(6, 2), far: coneGeo(3, 1) }, { near: broadleafGeo(), mid: puffGeo(), far: blobGeo() }];
   }
   setQuality(q) {
     this.q = q; const L = this.treeLod; L.near.y = L.mid.x = [90, 160, 240][q]; L.mid.y = L.far.x = [650, 1050, 1500][q];
     this.split = [.85, 1.1, 1.35][q]; this.contentR = [2100, 3000, 3900][q]; this.farR = [3200, 4600, 6500][q]; this.nearR = [200, 330, 460][q];
   }
   async init() {
-    this.meta = await (await fetch(this.base + 'world.json')).json();
+    const far = this.paint.init(this.base + 'ground.webp'); this.meta = await (await fetch(this.base + 'world.json')).json();
     // coarse heights for mountain shadows, the map and far queries (level 4: one sample every 256 m)
     const lv = 4, [nx, nz] = this.meta.levels[lv], w = 641, h = 281; const jobs = []; this.coarse = { w, h, step: 256, H: new Float32Array(w * h), C: new Uint8Array(w * h) };
     for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) jobs.push(fetchGz(`${this.base}t/${lv}/${x}_${z}.bin.gz`).then((b) => { const d = decodeNode(b); for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const a = x * N + i, c = z * N + j; if (a < w && c < h) { this.coarse.H[c * w + a] = d.h[j * V + i]; this.coarse.C[c * w + a] = d.c[j * V + i]; } } }));
-    await Promise.all(jobs);
+    await Promise.all(jobs); await far;
     const W = 640, D = 280, half = new Uint16Array(W * D); for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) half[j * W + i] = THREE.DataUtils.toHalfFloat(this.coarse.H[j * w + i]);
     const t = new THREE.DataTexture(half, W, D, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uHeight.value = t;
   }
@@ -61,14 +62,14 @@ export class World {
   buildings(d, t, near) { const m = new THREE.Mesh(this.bldGeo(d), near ? buildingNear : buildingFar); m.customDepthMaterial = near ? buildingNearDepth : buildingFarDepth; m.castShadow = m.receiveShadow = true; m.renderOrder = near ? 1 : 2; return this.add(m, t.wx - PAD, t.wz - PAD, d.base, 1 / BQ, d.pos.length * 3.5 + d.idx.byteLength); }
   *node(q, r) {
     const { lv, x, z } = q.msg, size = TILE * 2 ** lv, g = new THREE.BufferGeometry();
-    g.setAttribute('position', attr(r.pos, 3)); g.setAttribute('normal', attr(r.nor, 4, true)); g.setAttribute('color', attr(r.col, 4, true)); g.setIndex(r.index ? attr(r.index, 1) : this.index);
+    g.setAttribute('position', attr(r.pos, 3)); g.setAttribute('normal', attr(r.nor, 4, true)); g.setAttribute('aS', attr(r.col, 4, true)); g.setIndex(r.index ? attr(r.index, 1) : this.index);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(size / 2, (r.lo + r.hi) / 2, size / 2), Math.hypot(size * .7072, (r.hi - r.lo) / 2 + 20));
     const m = new THREE.Mesh(g, terrainMat); m.receiveShadow = true; m.castShadow = lv < 0; m.renderOrder = 5; this.add(m, x * size, z * size, 0, 1, r.pos.length * 7);
     this.nodes.set(q.key, { key: q.key, lv, x, z, size, wx: x * size, wz: z * size, mesh: m, h: r.h, lo: r.lo, hi: r.hi, used: this.frame });
   }
   *tile(q, r) {
     const { x, z } = q.msg, t = { key: q.key, x, z, wx: x * TILE, wz: z * TILE, meshes: [], lines: r.lines, bld: r.bld, gr: r.gr, gb: r.gb, cover: r.cover, signals: r.signals, lamps: r.roads.lamps, small: r.small, trees: [], chunks: new Map(), cells: new Map(), cellN: new Uint16Array(64), used: this.frame };
-    for (const c of r.bld.cell) t.cellN[c]++; this.tiles.set(q.key, t); this.claim(t); this.onTile?.(t); yield;
+    for (const c of r.bld.cell) t.cellN[c]++; this.tiles.set(q.key, t); this.claim(t, r.pic); this.onTile?.(t); yield;
     const put = (d, mat, o, k) => { if (!d) return null; const m = this.add(this.mesh(d, mat, o), t.wx, t.wz, 0, 1, d.pos.length * 10); m.userData.r = k; t.meshes.push(m); return m; };
     t.roadMajor = r.roads.major; t.roadAll = r.roads.mesh?.idx.length || 0; t.road = put(r.roads.mesh, roadMat, 4, 'road'); yield; put(r.water, waterMat, 6, 'water'); if (r.big) { t.big = this.buildings(r.big, t, false); t.meshes.push(t.big); } yield;
     const mk = (d, sp, lod, cx, cz, rad) => {
@@ -79,12 +80,14 @@ export class World {
     for (let i = 0; i < 128; i++) { const d = r.trees.cells[i]; if (!d) continue; const c = i >> 1, cx = (c % 8 + .5) * 256, cz = ((c >> 3) + .5) * 256; mk(d, i & 1, 'near', cx, cz, 182); mk(d, i & 1, 'mid', cx, cz, 182); if (i % 12 === 11) yield; }
     for (let s = 0; s < 2; s++) if (r.trees.far[s]) mk(r.trees.far[s], s, 'far', 1024, 1024, 1449); t.built = true;
   }
+  *repaint(q, r) { const t = this.tiles.get('t' + q.msg.x + '_' + q.msg.z); if (t && this.owns(t)) this.paint.add(t, r.pic); }
   *chunk(q, r) { const t = this.tiles.get('t' + q.msg.x + '_' + q.msg.z); if (!t || t.chunks.has(q.msg.c)) return; t.chunks.set(q.msg.c, r.mesh ? this.buildings(r.mesh, t, false) : null); }
   *cell(q, r) { const { x, z, c } = q.msg, t = this.tiles.get('t' + x + '_' + z); if (!t || t.cells.has(c)) return; const m = r.mesh ? this.buildings(r.mesh, t, true) : null; t.cells.set(c, m); if (m) m.userData.then = () => this.swap(t, c, 255); }
   // The damage and cell tables repeat every eight tiles. After a jump across the map an old tile can still hang around
   // (or arrive late) with the same place in the tables, so the one closer to the camera owns it.
-  claim(t) {
+  claim(t, pic) {
     const i = (t.x & 7) + (t.z & 7) * 8, o = this.owner.get(i), c = this.at; if (o && o !== t && this.tiles.get(o.key) === o && c && this.tileDist(o.x, o.z, c) <= this.tileDist(t.x, t.z, c)) return; this.owner.set(i, t);
+    this.paint.add(t, pic);
     bldState.fill(0, i * 16384, (i + 1) * 16384); const g = this.gone.get(t.key); if (g) for (const [b, v] of g) bldState[i * 16384 + b] = v; for (let k = 0; k < 16; k++) this.touch(i * 16384 + k * 1024, 1024);
     for (let k = 0; k < 64; k++) { const m = t.cells.get(k); this.swap(t, k, m && m.userData.ready ? 255 : 0); }
   }
@@ -106,7 +109,7 @@ export class World {
     if (this.upload.length > 1) this.upload.sort((a, b) => a.q.pr - b.q.pr);
     do { if (!this.job) { const u = this.upload.shift(); if (!u) break; this.pending.delete(u.q.key); this.job = this[u.q.msg.type](u.q, u.r); } if (this.job.next().done) this.job = null; } while (performance.now() - t0 < lim);
     let left = loading ? 3e7 : 1.6e6; while (this.fresh.length && left > 0) { const m = this.fresh.shift(), g = m.geometry; if (m.userData.dead) continue; left -= m.userData.bytes + 2e4; g.setDrawRange(0, 0); if (g.isInstancedBufferGeometry) { m.userData.count = g.instanceCount; g.instanceCount = 0; } m.frustumCulled = false; this.primed.push(m); } // sent to the card this frame, drawn from the next
-    if (this.frame % 6 === 1 || ch && this.frame % 2) this.select(cam); const k = this.group.children; k.length = 0; for (const m of this.shown) { if (m.userData.v !== this.ver) this.place(m); k.push(m); } for (const m of this.primed) { if (m.userData.v !== this.ver) this.place(m); k.push(m); }
+    this.paint.update(loading ? 1 : dt); if (this.frame % 6 === 1 || ch && this.frame % 2) this.select(cam); const k = this.group.children; k.length = 0; for (const m of this.shown) { if (m.userData.v !== this.ver) this.place(m); k.push(m); } for (const m of this.primed) { if (m.userData.v !== this.ver) this.place(m); k.push(m); }
     for (let i = 0; i < Math.min(this.dying.length, 1 + (this.dying.length >> 6)); i++) this.dying.pop().geometry.dispose(); // a few per frame, freeing memory costs time too
   }
   select(cam) {
@@ -126,7 +129,7 @@ export class World {
     for (let x = 0; x * S < WORLD_W; x++) for (let z = 0; z * S < WORLD_D; z++) visit(lvTop, x, z);
     // what stands on the ground
     const agl = Math.max(0, cam.y - ground), tx = Math.floor(cam.x / TILE), tz = Math.floor(cam.z / TILE), R = Math.ceil(this.farR / TILE), out = agl > 7000, L = this.treeLod, nearR = agl > 420 ? 0 : this.nearR; let drop = 1;
-    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const x = tx + a, z = tz + b; if (x < 0 || z < 0 || x >= TX || z >= TZ || out) continue; const d = this.tileDist(x, z, cam); if (d > this.farR) continue; const k = 't' + x + '_' + z, t = this.tiles.get(k); if (t) { t.used = this.frame; if (!this.owns(t)) this.claim(t); } else this.ask(k, { type: 'tile', x, z }, x + '_' + z, d / 900 + .6); }
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const x = tx + a, z = tz + b; if (x < 0 || z < 0 || x >= TX || z >= TZ || out) continue; const d = this.tileDist(x, z, cam); if (d > this.farR) continue; const k = 't' + x + '_' + z, t = this.tiles.get(k); if (t) { t.used = this.frame; if (!this.owns(t)) this.claim(t); else if (!this.paint.has(t)) this.ask('p' + x + '_' + z, { type: 'repaint', x, z }, x + '_' + z, 1); } else this.ask(k, { type: 'tile', x, z }, x + '_' + z, d / 900 + .6); }
     const put = (m) => { if (m && m.userData.ready) show.push(m); };
     for (const t of this.tiles.values()) {
       const flatD = this.tileDist(t.x, t.z, cam), d = Math.hypot(flatD, agl * .8), far = d > this.farR + 900, h = t.x + '_' + t.z;

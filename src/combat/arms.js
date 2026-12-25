@@ -13,7 +13,6 @@ const SPEC = {
   mech: { gun: { every: .065, dmg: 8, reach: 900, spread: .0045 }, rocket: { every: .13, mag: 8, load: .9, dmg: 150, r: 8, v: 190 }, missile: { every: .4, mag: 1, load: 1.5, salvo: 6, dmg: 170, r: 9, v: 130, reach: 800 }, bomb: { every: .3, mag: 2, load: 1, dmg: 620, r: 20 }, laser: { dps: 520, reach: 1200 } },
   jet: { gun: { every: .042, dmg: 18, reach: 2600, spread: .0035 }, rocket: { every: .09, mag: 14, load: 1.1, dmg: 170, r: 9, v: 460 }, missile: { every: .4, mag: 1, load: .9, salvo: 2, dmg: 520, r: 14, v: 330, reach: 2200 }, bomb: { every: .26, mag: 6, load: 1.9, dmg: 2600, r: 38 }, laser: { dps: 1100, reach: 3400 } },
 };
-const CAR = [34, 40, 42, 110, 48];
 
 export class Arms {
   constructor(engine, fx, life, props, sound, player, hud) {
@@ -82,7 +81,7 @@ export class Arms {
     if (h.k === 'bld') this.damage(h.t, h.b, dmg, this.pl.pos); else if (h.k === 'car') this.carHit(h.o, dmg, this.pl.pos, power); else if (h.k === 'man' || h.k === 'ski') this.man(h.o, this.pl.pos, power, h.k === 'ski'); else if (h.k === 'tree') { const k = h.o.d.aT.array[h.b * 4 + 3]; if (k && R() < dmg / 30) this.wreck.tree(h.o, h.t, h.b, this.pl.pos, false); } else if (h.k === 'mark') this.mark(h.o, dmg);
   }
   man(c, from, power, ski) { if ((ski ? this.life.skiers : this.life.people).includes(c)) { this.count.man++; this.wreck.toss(c, from, power, ski); this.sound.poof(this.e.abs.distanceTo(P.set(c.X, c.Y, c.Z))); this.life.scare(c.X, c.Z, 45); } }
-  carHit(c, dmg, from, power = 10) { c.hp = (c.hp ?? CAR[c.m]) - dmg; if (c.hp <= 0 && !c.dead) { c.dead = true; const x = c.X, y = c.Y + .8, z = c.Z; this.count.car++; this.wreck.car(c, from, Math.max(11, power)); this.blast(new V3(x, y, z), c.m === 3 ? 11 : 6.5, 70, { vis: .8, small: true }); } else if (c.hp < 20 && !c.lit) { c.lit = true; this.wreck.smokeAt(c.X, c.Y + 1.2, c.Z, .8, 3, false); } }
+  carHit(c, dmg, from, power = 10) { c.hp = (c.hp ?? this.life.models[c.m].hp) - dmg; if (c.hp <= 0 && !c.dead) { c.dead = true; const x = c.X, y = c.Y + .8, z = c.Z; this.count.car++; this.wreck.car(c, from, Math.max(11, power)); this.blast(new V3(x, y, z), c.m === 3 ? 11 : 6.5, 70, { vis: .8, small: true }); } else if (c.hp < 20 && !c.lit) { c.lit = true; this.wreck.smokeAt(c.X, c.Y + 1.2, c.Z, .8, 3, false); } }
   damage(t, b, dmg, from, force) {
     if (this.w.state(t, b) === 255) return; const key = t.key + '_' + b; if (this.wreck.doomed.has(key)) return; const I = t.bld.info, H = Math.max(3, I[b * 6 + 3]), hp = 2.6 * Math.sqrt(I[b * 6 + 4] * H) + 15, was = this.hurt.get(key) ?? (this.w.state(t, b) / 254) ** 1.4 * hp, now = was + dmg; if (now >= hp) { this.hurt.delete(key); this.count.bld++; const x = I[b * 6] + t.wx, z = I[b * 6 + 2] + t.wz; this.wreck.fell(t, b, from && { x: from.x, z: from.z }, force); this.life.scare(x, z, 60 + H); for (const m of this.props.marks) if (m.userData.w && !m.userData.rock && Math.hypot(m.userData.w[0] - x, m.userData.w[2] - z) < 30) this.mark(m, 1e9); return; }
     this.hurt.set(key, now); this.w.mark(t, b, Math.max(1, Math.round(254 * (now / hp) ** .72)));

@@ -4,6 +4,7 @@ export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.5, .3, .5) }, uSnow: { value: 3650 }, uAutumn: { value: .5 }, uNight: { value: 0 },
   uOrg: { value: new THREE.Vector3() }, uHeight: { value: null }, uCast: { value: 1 }, uCam: { value: new THREE.Vector3() }, uSkyA: { value: new THREE.Color() }, uSkyB: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
   uFocus: { value: new THREE.Vector3() }, uGrass: { value: null }, uGrassO: { value: new THREE.Vector3() },
+  uFar: { value: null }, uGnd: { value: null }, uPav: { value: null }, uLay: { value: null }, // the painted ground, see paint.js
 };
 const NOISE = `
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -17,6 +18,20 @@ float sunVis(vec3 w){ if(uCast<.5) return 1.; vec2 d=normalize(uSunDir.xz); floa
   for(int i=0;i<13;i++){ vec2 p=w.xz+d*s; float h=textureLod(uHeight,p/vec2(163840.,71680.),0.).r; float over=(h-(w.y+t*s+25.))/(s*.03+22.); v=min(v,1.-clamp(over,0.,1.)); s*=1.36; } return v; }
 `;
 const COMMON = `uniform float uTime,uSnow,uAutumn,uNight; uniform vec3 uOrg,uCam,uSunCol,uSkyA,uSkyB,uFocus;`;
+
+// Painted ground: rgb is the colour, a says how paved it is. Edges wobble a little, like brush strokes.
+const GROUND = `
+uniform sampler2D uFar, uLay; uniform highp sampler2DArray uGnd, uPav;
+bool layer(vec2 q,out vec2 t,out float l,out vec4 L){ t=floor(q/2048.); ivec2 i=ivec2(t)&7; l=float(i.x+i.y*8); L=texelFetch(uLay,i,0); return abs(L.x-t.x)+abs(L.y-t.y)<.5; }`;
+const GROUND_F = GROUND + `
+vec4 ground(vec2 q,float dist){
+  vec2 gx=dFdx(q), gy=dFdy(q), p=q, t; float l, a=0.; vec4 L; if(dist<2600.) p+=(vec2(vn(q*.055),vn(q.yx*.055+31.))-.5)*9.; if(dist<420.) p+=(vec2(vn(q*.31+7.),vn(q.yx*.31))-.5)*2.4;
+  vec3 c=lin(texture(uFar,p/vec2(163840.,71680.)).rgb); bool on=layer(q,t,l,L); float k=on?L.z*smoothstep(5400.,3200.,dist):0.;
+  if(k>.003){ vec2 r=clamp(p-t*2048.,-14.,2062.); c=mix(c,lin(textureGrad(uGnd,vec3((r/8.+2.5)/260.,l),gx/2080.,gy/2080.).rgb),k);
+    if(L.w>.5){ r=clamp(mix(q,p,.12)-t*2048.,-3.,2051.); float s=textureGrad(uPav,vec3((r/4.+1.5)/515.,l),gx/2060.,gy/2060.).r*31.875-16., e=max(.6*max(length(gx),length(gy)),.12); a=smoothstep(-e,e,s)*k; } }
+  return vec4(c,a); }`;
+const GROUND_V = GROUND + `
+vec3 ground(vec2 q){ vec2 t; float l; vec4 L; vec3 c=lin(textureLod(uFar,q/vec2(163840.,71680.),0.).rgb); if(layer(q,t,l,L)) c=mix(c,lin(textureLod(uGnd,vec3(((q-t*2048.)/8.+2.5)/260.,l),0.).rgb),L.z); return c; }`;
 
 export function patch(mat, o) {
   mat.onBeforeCompile = (s) => {
@@ -42,20 +57,20 @@ export function patch(mat, o) {
 }
 const lambert = (p) => new THREE.MeshLambertMaterial(p);
 
-export const terrainMat = patch(lambert({ vertexColors: true }), {
+export const terrainMat = patch(lambert({}), {
   key: 'terrain',
+  vPars: 'attribute vec4 aS; varying vec4 vS; varying vec3 vNw;', vNormal: 'vNw=objectNormal; vS=aS;', fPars: `varying vec4 vS; varying vec3 vNw; ${GROUND_F}`,
   fColor: `
-  vec4 vc=vColor; if(any(lessThan(vc,vec4(-.01)))||any(greaterThan(vc,vec4(.95,.95,.95,1.01)))) vc=vec4(.52,.48,.36,.4); // slivers in the distance can overshoot
-  vec3 tc=lin(vc.rgb); float sea=vc.a, dist=length(vW-uCam);
-  float n1=vn(vW.xz*.33), n2=vn(vW.xz*.021);
-  tc*=1.+(n1-.5)*.16*smoothstep(700.,60.,dist)+(n2-.5)*.18;
-  vec3 gold=vec3(dot(tc,vec3(.3,.6,.1)))*vec3(1.9,1.12,.36); tc=mix(tc,gold,sea*uAutumn*(.55+.45*n2));
-  float up=normalize(vNw).y;
+  float dist=length(vW-uCam), sea=clamp(vS.a,0.,1.), up=normalize(vNw).y, n1=vn(vW.xz*.33), n2=vn(vW.xz*.021), near=smoothstep(700.,60.,dist); vec4 G=ground(vW.xz,dist); vec3 tc=G.rgb;
+  // bare rock where it is steep, with the layers showing, redder around Red Rocks
+  float rk=smoothstep(.80,.62,up+(n1-.5)*.12*near), rr=clamp(vS.r,0.,1.), st=vn(vec2(vW.y*.33+n2*6.,n2*9.)); vec3 rock=mix(tc,lin(mix(vec3(.62,.545,.49),vec3(.70,.40,.28),rr)),.55)*(.82+.36*st); tc=mix(tc,rock,rk*(1.-.5*smoothstep(1500.,6000.,dist))); tc=mix(tc,tc*vec3(1.25,.82,.62),rr*.45*(1.-rk));
+  tc*=1.+(n1-.5)*.17*near+(n2-.5)*.14; float lum=dot(tc,vec3(.3,.6,.1)); sea*=1.-rk;
+  tc=mix(tc,lum*vec3(1.75,1.13,.40),sea*uAutumn*(.12+.42*n2)); tc=mix(tc,lum*vec3(.80,1.16,.46),sea*(1.-uAutumn)*(.18+.34*n2));
+  if(G.a>.003){ float b=vn(vW.xz*.037+3.), f=vn(vW.xz*1.4); vec3 as=mix(vec3(.135,.126,.137),vec3(.215,.203,.196),smoothstep(.30,.78,b)); as=mix(as,G.rgb*.8,.22)*(.93+.14*f*near+.06*n1); tc=mix(tc,as,G.a); }
   float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.;
   float snow=smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14);
   tc=mix(tc,vec3(.86,.89,.97),snow);
   diffuseColor.rgb=tc;`,
-  vPars: 'varying vec3 vNw;', vNormal: 'vNw=objectNormal;', fPars: 'varying vec3 vNw;',
 });
 
 export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.FrontSide }), {
@@ -79,7 +94,7 @@ export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor:
     c=mix(c,vec3(.86,.89,.97),(k>5.5?.5:.14)*smoothstep(0.,200.,vW.y-uSnow)); }
   else if(k<9.5) c=lin(vec3(.68,.55,.40))*grit;
   else if(k<10.5){ c=lin(vec3(.44,.39,.36))*grit; c=mix(c,vec3(.10,.07,.05),step(abs(u),1.25)*step(.55,fract(v*1.6))*fade); c=mix(c,vec3(.45,.4,.38),ln(abs(u),.72,.1)); }
-  else if(k<11.5||(k>13.5&&k<14.5)){ float f=vn(vec2(u*.9,v*.35-uTime*1.4))*.6+vn(vec2(u*2.4,v*.9-uTime*2.3))*.4; c=mix(lin(vec3(.16,.62,.66)),lin(vec3(.42,.86,.82)),f); c=mix(c,vec3(.95),smoothstep(.70,.80,f)); float ice=smoothstep(2700.,2350.,uSnow)*smoothstep(-100.,200.,vW.y-uSnow); c=mix(c,mix(vec3(.62,.74,.84),vec3(.84,.88,.96),smoothstep(.35,.6,f)),ice*.95); }
+  else if(k<11.5||(k>13.5&&k<14.5)){ float f=vn(vec2(u*.9,v*.35-uTime*1.4))*.6+vn(vec2(u*2.4,v*.9-uTime*2.3))*.4; c=mix(lin(vec3(.21,.50,.57)),lin(vec3(.42,.70,.72)),f); c=mix(c,vec3(.95),smoothstep(.70,.80,f)); float ice=smoothstep(2700.,2350.,uSnow)*smoothstep(-100.,200.,vW.y-uSnow); c=mix(c,mix(vec3(.62,.74,.84),vec3(.84,.88,.96),smoothstep(.35,.6,f)),ice*.95); }
   else if(k<13.5){ c=asphalt*.95*grit; if(k<12.5) c=mix(c,white,max(ln(u,0.,.9)*dash(v,36.,60.),ln(abs(u),hw-2.,.9))*smoothstep(4000.,900.,dist)); else c=mix(c,yel,ln(u,0.,.3)*fade); }
   else if(k<15.5) c=lin(vec3(.74,.69,.63))*(.96+.08*vn(vW.xz*.8))*(1.-.12*ln(fract(v/3.),.5,.02)*fade);
   else if(k<16.5) c=lin(vec3(.72,.67,.61))*grit;
@@ -173,7 +188,7 @@ export const waterMat = patch(lambert({}), {
   vec3 V=normalize(vW-uCam); float dist=length(vW-uCam); vec2 p=vW.xz; float t=uTime;
   float a=vn(p*.22+vec2(t*.5,t*.3)), b=vn(p*.31-vec2(t*.4,-t*.35)), r=vn(p*.02+t*.02); float sp=smoothstep(.10,.0,abs(a-b))*smoothstep(.45,.7,r)*smoothstep(420.,40.,dist);
   vec3 N=normalize(vec3((a-b)*.16,1.,(vn(p*.27+9.-t*.4)-.5)*.16)*vec3(smoothstep(900.,60.,dist),1.,smoothstep(900.,60.,dist))); vec3 R=reflect(V,N); float fr=.06+.94*pow(1.-max(dot(-V,N),0.),4.);
-  vec3 c=mix(lin(vec3(.12,.60,.64)),lin(vec3(.30,.82,.80)),r*.7); float ice=smoothstep(2600.,2300.,uSnow)*step(2600.,vW.y); c=mix(c,vec3(.72,.82,.9),ice*(.7+.3*r));
+  vec3 c=mix(lin(vec3(.17,.47,.56)),lin(vec3(.31,.63,.68)),r*.7); float ice=smoothstep(2600.,2300.,uSnow)*step(2600.,vW.y); c=mix(c,vec3(.72,.82,.9),ice*(.7+.3*r));
   diffuseColor.rgb=mix(c,vec3(.93,.98,.95),sp*.8*(1.-ice));
   vec3 rs=mix(uSkyB,uSkyA,clamp(R.y*1.6,0.,1.)); float gl=pow(max(dot(R,normalize(uSunD)),0.),260.)*3.;`,
   fPars: 'uniform vec3 uSunD;', uniforms: { uSunD: U.uSunDir },
@@ -211,7 +226,7 @@ export const fallenTree = (sp) => patch(lambert({ side: sp ? THREE.FrontSide : T
 
 export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   key: 'grass', noCast: true,
-  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec3 uGrassO; varying float vT; varying vec3 vGC;`,
+  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec3 uGrassO; varying float vT; varying vec3 vGC, vGr; ${GROUND_V}`,
   vNormal: 'objectNormal=vec3(0.,1.,0.);',
   vBody: `
   const float SP=96.; vec2 c=uFocus.xz, w=aG.xy*SP; w+=floor((c-w)/SP+.5)*SP; // world position that wraps around the player
@@ -219,10 +234,10 @@ export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   float an=aG.z*6.2832; vec3 q=position*vec3(1.,.6+aG.w*.8,1.)*k; q.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz;
   float wv=vn(w*.07+uTime*.55)*.8+sin(uTime*2.+w.x*.5)*.12; q.xz+=vec2(.8,.45)*wv*position.y*position.y*.5*k;
   vec2 away=w-c; float pr=smoothstep(3.2,.6,length(away)); q.y*=1.-.75*pr; q.xz+=normalize(away+.001)*pr*position.y*.5;
-  transformed=vec3(w.x-uOrg.x,g.r+(uGrassO.z-uOrg.y),w.y-uOrg.z)+q; vT=position.y; vGC=vec3(g.b,vn(w*.05),aG.w);`,
-  fPars: 'varying float vT; varying vec3 vGC;',
+  transformed=vec3(w.x-uOrg.x,g.r+(uGrassO.z-uOrg.y),w.y-uOrg.z)+q; vT=position.y; vGC=vec3(g.b,vn(w*.05),aG.w); vGr=ground(w);`,
+  fPars: 'varying float vT; varying vec3 vGC, vGr;',
   fNormal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
-  fColor: `vec3 a=mix(lin(vec3(.52,.52,.24)),lin(vec3(.80,.66,.30)),vGC.y), b=mix(a,lin(vec3(.92,.62,.24)),uAutumn*.8); b=mix(b,lin(vec3(.44,.58,.24)),vGC.x);
-  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); diffuseColor.rgb=b*(.42+.85*vT)*(.85+.3*vGC.z);`,
+  fColor: `float l=dot(vGr,vec3(.3,.6,.1)); vec3 b=mix(vGr*1.25,l*vec3(1.9,1.3,.42),(1.-vGC.x)*(.25+.35*uAutumn)*vGC.y); b=mix(b,l*vec3(.95,1.45,.40),vGC.x*.35);
+  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); diffuseColor.rgb=b*(.55+.80*vT)*(.85+.3*vGC.z);`,
 });
 export const propMat = patch(lambert({ vertexColors: true }), { key: 'prop', fColor: 'diffuseColor.rgb=lin(vColor.rgb);' });

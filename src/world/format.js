@@ -38,6 +38,25 @@ function grid(ab) {
 
 export function decodeNode(buf) { const s = sections(buf); return { h: grid(s[0]), c: new Uint8Array(s[1]) }; }
 
+// The map draws a bend as a few straight pieces. This runs a smooth curve through the same points and rounds the sharp corners.
+export function smooth(p, kind) {
+  const n = p.length / 3; if (n < 3) return p; const L = [], ux = [], uz = [], tx = [], tz = [], sy = [], sharp = [], o = [];
+  for (let k = 0; k + 1 < n; k++) { const dx = p[k * 3 + 3] - p[k * 3], dz = p[k * 3 + 5] - p[k * 3 + 2], l = Math.hypot(dx, dz) || 1e-3; L.push(l); ux.push(dx / l); uz.push(dz / l); }
+  for (let k = 0; k < n; k++) {
+    const a = Math.max(0, k - 1), b = Math.min(n - 2, k), c = ux[a] * ux[b] + uz[a] * uz[b]; sharp[k] = c < .62; const x = ux[a] + ux[b], z = uz[a] + uz[b], l = Math.hypot(x, z) || 1; tx.push(x / l); tz.push(z / l);
+    sy.push(((p[a * 3 + 4] - p[a * 3 + 1]) / L[a] + (p[b * 3 + 4] - p[b * 3 + 1]) / L[b]) / 2);
+  }
+  const cut = (k) => Math.min(kind < 6 ? 11 : 7, L[k - 1] * .4, L[k] * .4); o.push(p[0], p[1], p[2]);
+  for (let k = 0; k + 1 < n; k++) {
+    let x0 = p[k * 3], y0 = p[k * 3 + 1], z0 = p[k * 3 + 2], x1 = p[k * 3 + 3], y1 = p[k * 3 + 4], z1 = p[k * 3 + 5], l = L[k], ax = tx[k], az = tz[k], bx = tx[k + 1], bz = tz[k + 1]; const g = (y1 - y0) / l;
+    if (sharp[k] && k) { const s = cut(k); x0 += ux[k] * s; z0 += uz[k] * s; y0 += g * s; l -= s; ax = ux[k]; az = uz[k]; } const last = sharp[k + 1] && k + 2 < n, s = last ? cut(k + 1) : 0; if (last) { x1 -= ux[k] * s; z1 -= uz[k] * s; y1 -= g * s; l -= s; bx = ux[k]; bz = uz[k]; }
+    const bend = Math.acos(Math.min(1, ax * ux[k] + az * uz[k])) + Math.acos(Math.min(1, bx * ux[k] + bz * uz[k])), m = Math.max(1, Math.min(8, Math.ceil(l / 4), Math.ceil(bend / .11))), s0 = sharp[k] ? g : sy[k], s1 = last ? g : sy[k + 1];
+    for (let i = 1; i <= m; i++) { const t = i / m, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2; o.push(x0 * h0 + ax * l * h1 + x1 * h2 + bx * l * h3, y0 * h0 + s0 * l * h1 + y1 * h2 + s1 * l * h3, z0 * h0 + az * l * h1 + z1 * h2 + bz * l * h3); }
+    if (last) { const cx = p[k * 3 + 3], cy = p[k * 3 + 4], cz = p[k * 3 + 5], q = (p[k * 3 + 7] - cy) / L[k + 1], x2 = cx + ux[k + 1] * s, z2 = cz + uz[k + 1] * s, y2 = cy + q * s, m = Math.min(5, 1 + Math.ceil(s / 2)); for (let i = 1; i <= m; i++) { const t = i / m, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t; o.push(x1 * a + cx * b + x2 * c, y1 * a + cy * b + y2 * c, z1 * a + cz * b + z2 * c); } }
+  }
+  return new Float32Array(o);
+}
+
 export function decodeTile(buf) {
   const s = sections(buf), t = { h: grid(s[0]), c: new Uint8Array(s[1]), names: JSON.parse(new TextDecoder().decode(s[2])) };
   const kind = new Uint8Array(s[3]), flags = new Uint8Array(s[4]), name = new Uint16Array(s[5]), count = new Uint16Array(s[6]);
@@ -51,7 +70,7 @@ export function decodeTile(buf) {
       x += dx[p]; z += dz[p]; p++; if (k) y += dy[q++];
       pts[k * 3] = x / 16; pts[k * 3 + 1] = 1400 + y / 16; pts[k * 3 + 2] = z / 16;
     }
-    t.roads.push({ kind: kind[i], flags: flags[i], name: name[i], pts });
+    t.roads.push({ kind: kind[i], flags: flags[i], name: name[i], pts: smooth(pts, kind[i]) });
   }
   // buildings: every record is one part, either a box with its own roof, an outline or a surveyed mesh
   const bt = new Uint8Array(s[11]), bh = new Uint16Array(s[12]), bn = new Uint8Array(s[13]), bx = new Int16Array(s[14]), bz = new Int16Array(s[15]);
@@ -65,7 +84,7 @@ export function decodeTile(buf) {
     }
     const n = bn[i], pts = e.pts = new Float32Array(n * 2); let x = 0, z = 0; for (let k = 0; k < n; k++) { x += bx[p]; z += bz[p]; p++; pts[k * 2] = x / 10; pts[k * 2 + 1] = z / 10; }
     if (f & 128) continue; e.shape = 0; e.rise = 0; e.lo = bl[i] / 10;
-    if (f & 64) { const q = bm[m0], r = bm[m0 + 1], u = (o, l) => Float32Array.from(bm.subarray(o, o + l), (v) => v / 10); let o = m0 + 2; e.ys = u(o, n); o += n; const xz = u(o, q * 2); o += q * 2; const y = u(o, q); o += q; e.ix = new Float32Array(q * 3); for (let k = 0; k < q; k++) { e.ix[k * 3] = xz[k * 2]; e.ix[k * 3 + 1] = y[k]; e.ix[k * 3 + 2] = xz[k * 2 + 1]; } e.tri = Uint16Array.from(bm.subarray(o, o + r * 3)); m0 = o + r * 3; e.rise = Math.max(0, ...e.ys, ...y) - e.h; }
+    if (f & 64) { const q = bm[m0], r = bm[m0 + 1], u = (o, l) => Float32Array.from(bm.subarray(o, o + l), (v) => v / 10); let o = m0 + 2; e.ys = u(o, n); o += n; const xz = u(o, q * 2); o += q * 2; const y = u(o, q); o += q; e.ix = new Float32Array(q * 3); for (let k = 0; k < q; k++) { e.ix[k * 3] = xz[k * 2]; e.ix[k * 3 + 1] = y[k]; e.ix[k * 3 + 2] = xz[k * 2 + 1]; } e.tri = Uint16Array.from(bm.subarray(o, o + r * 3)); e.seat = new Uint8Array(r); for (let k = 0; k < r; k++) { e.seat[k] = e.tri[k * 3] >> 10; e.tri[k * 3] &= 1023; } m0 = o + r * 3; e.rise = Math.max(0, ...e.ys, ...y) - e.h; }
   }
   const wr = new Uint8Array(s[16]), wn = new Uint16Array(s[17]), wxy = new Uint16Array(s[18]), wy = new Uint16Array(s[19]);
   t.water = []; p = 0; let r = 0;
@@ -81,6 +100,8 @@ export function decodeTile(buf) {
   const pt = (a) => { const u = new Uint16Array(a), n = u.length / 2, o = new Float32Array(n * 2); for (let i = 0; i < n; i++) { o[i * 2] = u[i] / 16; o[i * 2 + 1] = u[n + i] / 16; } return o; };
   t.trees = pt(s[20]); t.signals = pt(s[21]);
   { const n = s[32].byteLength / 5 | 0; t.tall = n ? { x: new Uint16Array(s[32], 0, n), z: new Uint16Array(s[32], n * 2, n), h: new Uint8Array(s[32], n * 4, n), n } : null; } // single trees seen by the survey
+  t.looks = new Map(); if (s[35]) { const b = new Uint8Array(s[35]); for (let i = 0; i < b.length; i += 6) t.looks.set(b[i] | b[i + 1] << 8, [b[i + 2], b[i + 3], b[i + 4], b[i + 5]]); } // walls that somebody wrote down
+  t.pic = s[33]; t.pave = s[34]; // WebP: the painted ground, and how far it is to the edge of paved ground
   return t;
 }
 

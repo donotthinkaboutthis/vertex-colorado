@@ -26,6 +26,35 @@ export class Part {
     return this.loft([ring(-len / 2, r), ring(len / 2, r2)], (i, j) => (j < 0 ? cap : col), glow);
   }
   mirror(f) { f(1); f(-1); return this; }
+  // softens the shading where faces meet at a shallow angle and keeps the hard edges
+  crease(deg = 38) {
+    const { p, n } = this, K = new Map(), m = p.length / 3, c = Math.cos(deg * Math.PI / 180), w = new Float32Array(m), o = new Array(n.length);
+    for (let i = 0; i < m; i += 3) { const a = i * 3, ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2], vx = p[a + 6] - p[a], vy = p[a + 7] - p[a + 1], vz = p[a + 8] - p[a + 2]; w[i] = w[i + 1] = w[i + 2] = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); }
+    for (let i = 0; i < m; i++) { const k = `${Math.round(p[i * 3] * 400)},${Math.round(p[i * 3 + 1] * 400)},${Math.round(p[i * 3 + 2] * 400)}`, l = K.get(k); l ? l.push(i) : K.set(k, [i]); }
+    for (const l of K.values()) for (const a of l) { let x = 0, y = 0, z = 0; for (const b of l) if (n[a * 3] * n[b * 3] + n[a * 3 + 1] * n[b * 3 + 1] + n[a * 3 + 2] * n[b * 3 + 2] > c) { x += n[b * 3] * w[b]; y += n[b * 3 + 1] * w[b]; z += n[b * 3 + 2] * w[b]; } const q = Math.hypot(x, y, z) || 1; o[a * 3] = x / q; o[a * 3 + 1] = y / q; o[a * 3 + 2] = z / q; }
+    this.n = o; return this;
+  }
+  // rings of equal length joined into a rounded skin: shading runs smoothly over every edge, the ends are flat faces
+  skin(R, col, { glow = 0, caps = true } = {}) {
+    const C = typeof col === 'function' ? col : () => col, m = R.length, n = R[0].length, N = R.map((r) => r.map(() => [0, 0, 0])), at = (i, j) => R[i][j % n], cross = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; };
+    let way = 0; for (let i = 0; i + 1 < m; i++) { const mid = [0, 0, 0]; for (const r of [R[i], R[i + 1]]) for (const q of r) for (let k = 0; k < 3; k++) mid[k] += q[k] / n / 2; for (let j = 0; j < n; j++) { const a = at(i, j), b = at(i, j + 1), c = at(i + 1, j + 1), d = at(i + 1, j), f = cross(a, c, b), g = cross(a, d, c), h = [f[0] + g[0], f[1] + g[1], f[2] + g[2]]; way += h[0] * (a[0] + c[0] - 2 * mid[0]) + h[1] * (a[1] + c[1] - 2 * mid[1]) + h[2] * (a[2] + c[2] - 2 * mid[2]); for (const [u, v] of [[i, j], [i, (j + 1) % n], [i + 1, (j + 1) % n], [i + 1, j]]) for (let k = 0; k < 3; k++) N[u][v][k] += h[k]; } }
+    const s = way < 0 ? -1 : 1; for (const r of N) for (const v of r) { const l = Math.hypot(...v) || 1; v[0] *= s / l; v[1] *= s / l; v[2] *= s / l; }
+    const put = (q, c) => { for (const [i, j] of q) { this.p.push(...at(i, j)); this.n.push(...N[i][j % n]); this.c.push(...c); this.g.push(glow); } }, same = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-6;
+    for (let i = 0; i + 1 < m; i++) for (let j = 0; j < n; j++) { const c = C(i, j), A = [i, j], B = [i, j + 1], D = [i + 1, j + 1], E = [i + 1, j]; if (!same(at(i, j), at(i, j + 1))) put(s > 0 ? [A, D, B] : [A, B, D], c); if (!same(at(i + 1, j), at(i + 1, j + 1))) put(s > 0 ? [A, E, D] : [A, D, E], c); }
+    if (caps) for (const [r, i, o] of [[R[0], -1, R[1]], [R[m - 1], -2, R[m - 2]]]) { const f = cross(r[0], r[Math.floor(n / 3)], r[Math.floor(n * 2 / 3)]); if (Math.hypot(...f) < 1e-9) continue; let d = 0; for (let k = 0; k < 3; k++) { let a = 0, b = 0; for (let j = 0; j < n; j++) { a += r[j][k]; b += o[j][k]; } d += f[k] * (a - b); } this.poly(d > 0 ? r : r.slice().reverse(), C(i, -1), glow); }
+    return this;
+  }
+  // an egg: a0 to a1 is how far it goes from the south to the north pole, in degrees
+  ball(x, y, z, rx, ry, rz, col, { n = 10, m = 6, a0 = -90, a1 = 90, glow = 0 } = {}) { const R = []; for (let i = 0; i <= m; i++) { const a = (a0 + (a1 - a0) * i / m) * Math.PI / 180, c = Math.max(0, Math.cos(a)), h = Math.sin(a); R.push(Array.from({ length: n }, (_, j) => { const t = j / n * Math.PI * 2; return [x + Math.cos(t) * rx * c, y + h * ry, z + Math.sin(t) * rz * c]; })); } return this.skin(R, col, { glow, caps: a0 > -90 }); }
+  // a limb with round ends: a list of [x, y, z, radius across, radius along], from one end to the other
+  limb(P, col, { n = 8, glow = 0 } = {}) { const ring = ([x, y, z, a, b], k = 1, o = 0) => Array.from({ length: n }, (_, j) => { const t = (j + .5) / n * Math.PI * 2; return [x + Math.cos(t) * a * k, y + o, z + Math.sin(t) * b * k]; }), F = P[0], L = P[P.length - 1], d = Math.sign(L[1] - F[1]) || 1; return this.skin([ring(F, 0, -d * F[3] * .7), ring(F, .7, -d * F[3] * .5), ...P.map((q) => ring(q)), ring(L, .7, d * L[3] * .5), ring(L, 0, d * L[3] * .7)], col, { glow, caps: false }); }
+  // a bent pipe with round ends that runs up and down or forwards: a list of [x, y, z, half width, half height]
+  tube(P, col, { n = 8, glow = 0, tip = .8 } = {}) {
+    const m = P.length, R = [], ring = ([x, y, z, a, b], t, k, o) => Array.from({ length: n }, (_, j) => { const q = j / n * Math.PI * 2, u = Math.cos(q) * a * k, v = Math.sin(q) * b * k, l = Math.hypot(t[1], t[2]) || 1; return [x + u + t[0] * o, y + v * t[2] / l + t[1] * o, z - v * t[1] / l + t[2] * o]; }), dir = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1; return d.map((v) => v / l); };
+    const e = (i, s) => { const p = P[i], t = dir(i), r = (p[3] + p[4]) / 2 * tip; return [ring(p, t, 0, s * r), ring(p, t, .72, s * r * .68)]; }; const a = e(0, -1), b = e(m - 1, 1); R.push(a[0], a[1]); P.forEach((p, i) => R.push(ring(p, dir(i), 1, 0))); R.push(b[1], b[0]); return this.skin(R, col, { glow, caps: false });
+  }
+  // a box with rounded edges, stretched along z; tf and tb shrink the front and the back
+  soft(x, y, z, w, h, d, r, col, { glow = 0, tf = 1, tb = 1, low = 1 } = {}) { const ring = (zz, a, b, q, oy = 0) => { const o = []; for (const [sx, sy, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k < 3; k++) { const t = (t0 + k / 2) * Math.PI / 2, e = sy < 0 ? q * low : q; o.push([x + sx * (a - e) + Math.cos(t) * e, y + oy + sy * (b - e) + Math.sin(t) * e, z + zz]); } return o; }, a = w / 2, b = h / 2, c = d / 2; r = Math.min(r, a * .6, b * .6, c * .9); const S = [[-c, r, tf], [-c + r * .3, r * .3, 1 - (1 - tf) * .7], [-c + r, 0, 1 - (1 - tf) * .35], [c - r, 0, 1 - (1 - tb) * .35], [c - r * .3, r * .3, 1 - (1 - tb) * .7], [c, r, tb]]; return this.skin(S.map(([zz, i, k]) => ring(zz, (a - i) * k, b * (1 + k) / 2 - i, Math.max(.002, Math.min(r, (a - i) * k * .95, (b * (1 + k) / 2 - i) * .95)), -b * (1 - k) / 2)), col, { glow }); }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.g, 1)); g.computeBoundingBox(); return g; }
 }
 export const hex = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };

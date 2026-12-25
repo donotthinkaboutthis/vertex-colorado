@@ -2,8 +2,8 @@
 import earcut from 'earcut';
 import { TILE, hash2 } from './format.js';
 
-// Positions are 16 bit steps of 1/30 m, shifted so that eaves can hang over the tile edge. The fourth value is the building number.
-export const Q = 30, PAD = 64;
+// Positions are 16 bit steps of 1/26 m, shifted so that long buildings can hang over the tile edge. The fourth value is the building number.
+export const Q = 26, PAD = 210;
 // Wall styles the shader knows, then roof and trim surfaces
 export const F = { plain: 0, house: 1, shop: 2, glass: 3, shed: 4, parking: 5, loft: 6, flats: 7, office: 8, civic: 9, shingle: 20, seam: 21, deck: 22, trim: 23, awning: 24, pane: 25, unit: 26, rail: 27, garage: 28, door: 29 };
 
@@ -64,22 +64,23 @@ export function prep(t, ground, near) {
   }
   for (const b of B) {
     let lo = 1e9, hi = -1e9; for (const e of b.e) if (!e.lo) { const p = e.pts; for (let k = 0; k < p.length; k += 2) { const g = ground(t, cl(p[k]), cl(p[k + 1])); if (g < lo) lo = g; if (g > hi) hi = g; } }
-    const s = b.s = hash2(t.tx * 977 + b.i, t.tz * 631 + b.i * 3), s2 = b.s2 = hash2(b.i * 5 + 1, t.tx * 7 + t.tz), s3 = b.s3 = hash2(b.i * 11 + 5, t.tx * 3 - t.tz * 5), over = near.over(b);
-    b.gl = lo; b.gh = hi; if (over > 0) lo = hi = Math.max(lo, over + 6.8); if (near.cap(b)) for (const e of b.e) { e.h = Math.min(e.h, 5); e.rise = 0; } b.lift = over > 0; b.lo = lo; b.zero = hi - lo > 14 ? lo + 1 : Math.max((lo + hi) / 2, hi + 2 - b.e[0].h); b.y0 = over > 0 ? lo : lo - .8; b.top = b.zero + Math.max(...b.e.map((e) => e.h + (e.shape ? e.rise * .6 : 0)));
+    const s = b.s = hash2(t.tx * 977 + b.i, t.tz * 631 + b.i * 3), s2 = b.s2 = hash2(b.i * 5 + 1, t.tx * 7 + t.tz), s3 = b.s3 = hash2(b.i * 11 + 5, t.tx * 3 - t.tz * 5);
+    b.gl = lo; b.gh = hi; if (near.cap(b)) for (const e of b.e) { e.h = Math.min(e.h, 5); e.rise = 0; } b.lo = lo; b.zero = hi - lo > 14 ? lo + 1 : Math.max((lo + hi) / 2, hi + 2 - b.e[0].h); b.y0 = lo - .8; for (const e of b.e) if (e.lo > 5 && e.lo < 6.5) { const y = near.over(e.pts); if (y > 0) { e.lo = Math.max(4.6, y + 5.4 - b.zero); e.h = Math.max(e.h, e.lo + 1); e.open = true; } } b.top = b.zero + Math.max(...b.e.map((e) => e.h + (e.shape ? e.rise * .6 : 0)));
     b.cell = Math.min(7, Math.max(0, b.cx >> 8)) + 8 * Math.min(7, Math.max(0, b.cz >> 8)); b.big = b.H > 11 || b.A > 700; b.alt = lo > 2150;
     // what it is made of
     const H = b.H, A = b.A, ty = b.type; let w = F.house, c, r = pick(SH, s2), rt = F.shingle, tr = pick([0, 0, 1, 4], s3);
     if (ty === 0) { const vict = b.alt && A < 260 && s2 > .66; c = b.alt ? pick(vict ? VICT : CHALET, s) : pick(HOUSE, s); if (b.alt) { tr = vict ? 0 : pick([2, 5, 6, 1], s3); if (s3 > .5) { rt = F.seam; r = pick(METAL, s2); } } }
     else if (ty === 2) { c = b.alt ? pick(CHALET, s) : pick(HOUSE, s); w = F.plain; }
     else if (ty === 9) { w = F.parking; c = pick(STONE, s); }
-    else if (ty === 6 || ty === 5) { w = F.shed; c = pick(STEEL, s); rt = F.seam; r = pick(STEEL, s2); tr = pick([3, 7, 5, 6], s3); }
+    else if ((ty === 6 || ty === 5) && H < 18) { w = F.shed; c = pick(STEEL, s); rt = F.seam; r = pick(STEEL, s2); tr = pick([3, 7, 5, 6], s3); }
     else if (H > 42) { if (s > .42) { w = F.glass; c = pick(GLASS, s2); tr = 3; } else { w = F.office; c = pick(s > .2 ? STONE : BRICK, s2); tr = 7; } }
     else if (ty === 3) { w = F.flats; c = s < .4 ? pick(BRICK, s2) : pick(b.alt ? CHALET : PLASTER, s2); tr = pick([0, 1, 3, 7], s3); }
     else if (ty === 8) { w = F.civic; c = s < .5 ? pick(BRICK, s2) : pick(STONE, s2); tr = 0; if (H > 9) rt = F.seam; }
     else if (ty === 7 || H > 16) { w = s < .35 ? F.loft : F.office; c = w === F.loft ? pick(BRICK, s2) : pick(STONE, s2); tr = pick([0, 7, 3], s3); }
     else { w = b.alt ? (A < 900 ? F.house : F.shop) : F.shop; c = b.alt ? pick(s2 > .55 ? VICT : CHALET, s) : s < .45 ? pick(BRICK, s2) : pick(PLASTER, s2); if (b.alt) { rt = F.seam; r = pick(METAL, s2); } }
     if (rt === F.shingle && b.e[0].col < 8) r = ROOF[b.e[0].col] || r;
-    b.wall = w; b.c = shade(c, .94 + s3 * .12); b.r = r; b.rt = rt; b.tr = tr; b.acc = pick(ACC, s3 * 7 % 1);
+    const L = t.looks?.get(b.i); if (L) { c = L.slice(1); if (L[0] < 255) { w = L[0]; if (w === F.civic) tr = 0; } else if (w === F.glass) w = F.office; }
+    b.wall = w; b.c = L ? c : shade(c, .94 + s3 * .12); b.r = r; b.rt = rt; b.tr = tr; b.acc = pick(ACC, s3 * 7 % 1);
     // the wall that faces the street gets the door or the shop window
     const e = b.e[0], p = e.pts, n = p.length / 2, R = near.road(b.cx, b.cz); b.front = 0; let best = -1e9; for (let k = 0; k < n; k++) { const j = (k + 1) % n, dx = p[j * 2] - p[k * 2], dz = p[j * 2 + 1] - p[k * 2 + 1], L = Math.hypot(dx, dz); if (L < 2.4) continue; const nx = -dz / L, nz = dx / L, mx = (p[k * 2] + p[j * 2]) / 2, mz = (p[k * 2 + 1] + p[j * 2 + 1]) / 2, d = R ? Math.hypot(R[0] - mx, R[1] - mz) || 1 : 1, q = R ? (nx * (R[0] - mx) + nz * (R[1] - mz)) / d * 10 + Math.min(L, 9) * .35 - d * .05 : L; if (q > best) { best = q; b.front = k; } } b.road = R ? Math.hypot(R[0] - b.cx, R[1] - b.cz) : 999;
   }
@@ -160,7 +161,7 @@ function dormer(m, b, f, a, w, ye, rise) { const n = a > 6 ? 2 : 1; for (let i =
 // Flat roofs: walls, parapet, rooftop kit, shop awnings and balconies
 function flat(m, b, e, zero, near, last) {
   const p = e.pts, n = p.length / 2, y0 = e.lo ? zero + e.lo - .1 : b.y0, y1 = zero + e.h, small = !b.big && (e.A < 45 || b.wall === F.house || b.wall === F.plain), par = small ? .12 : b.wall === F.parking ? .2 : b.big ? .95 : .6, H = e.h, id = earcut(p), tr = TRIM[b.tr]; m.col = b.c; m.ty = b.wall;
-  for (let i = 0; i < n; i++) { const k = (i + 1) % n, L = Math.hypot(p[k * 2] - p[i * 2], p[k * 2 + 1] - p[i * 2 + 1]), nx = -(p[k * 2 + 1] - p[i * 2 + 1]) / (L || 1), nz = (p[k * 2] - p[i * 2]) / (L || 1); m.s[0] = !e.lo && facing(b, [nx, nz]) ? doorCol(b, L) : 255; wall(m, p[i * 2], p[i * 2 + 1], p[k * 2], p[k * 2 + 1], y0, y1 + par, zero, H); } m.s[0] = 255;
+  for (let i = 0; i < n; i++) { const k = (i + 1) % n, L = Math.hypot(p[k * 2] - p[i * 2], p[k * 2 + 1] - p[i * 2 + 1]), nx = -(p[k * 2 + 1] - p[i * 2 + 1]) / (L || 1), nz = (p[k * 2] - p[i * 2]) / (L || 1); m.s[0] = !e.lo && facing(b, [nx, nz]) ? doorCol(b, L) : 255; wall(m, p[i * 2], p[i * 2 + 1], p[k * 2], p[k * 2 + 1], y0, y1 + par, zero, H); } m.s[0] = 255; if (e.open) { m.col = shade(b.c, .7); m.ty = F.trim; lid(m, p, y0, id, true); }
   const seen = e.col > 8 && ROOF[e.col], deck = seen || (b.wall === F.shed ? b.r : [b.r[0] * .35 + 128, b.r[1] * .35 + 122, b.r[2] * .35 + 116]); m.col = shade(deck, seen ? .94 + b.s2 * .1 : .86 + b.s2 * .3); m.ty = F.deck;
   if (!near) { lid(m, p, y1 + (b.big ? 0 : par - .02), id); if (e === last && e.A > 260 && !small) kit(m, b, p, y1, e.A, false); return; }
   const q = inset(p, small ? .18 : .38); lid(m, q, y1, id); m.col = shade(b.c, .82); m.ty = F.trim; for (let i = 0; i < n; i++) { const k = (i + 1) % n, L = Math.hypot(q[k * 2] - q[i * 2], q[k * 2 + 1] - q[i * 2 + 1]); if (L < .1) continue; wall(m, q[k * 2], q[k * 2 + 1], q[i * 2], q[i * 2 + 1], y1 - .05, y1 + par, zero, H); }
@@ -177,11 +178,12 @@ function kit(m, b, p, y, A, near) { // air handlers, stair heads and the odd wat
 }
 function tank(m, f, y) { const s = 10, r = 1.7, h = 3; m.col = [92, 72, 58]; m.ty = F.trim; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) f.box(m, a * 1.1 - .1, a * 1.1 + .1, c * 1.1 - .1, c * 1.1 + .1, y, y + 2.2); m.col = [158, 110, 76]; const at = (i, k, q) => f.at(Math.cos(i / s * 6.2832) * r * k, Math.sin(i / s * 6.2832) * r * k, q); for (let i = 0; i < s; i++) { const c = f.n(Math.cos((i + .5) / s * 6.2832), Math.sin((i + .5) / s * 6.2832)); m.col = i % 2 ? [158, 110, 76] : [146, 100, 70]; m.face([at(i, 1, y + 2.2), at(i + 1, 1, y + 2.2), at(i + 1, 1, y + 2.2 + h), at(i, 1, y + 2.2 + h)], c[0], 0, c[1]); m.col = [96, 84, 80]; m.face([at(i, 1.12, y + 2.1 + h), at(i + 1, 1.12, y + 2.1 + h), f.at(0, 0, y + 3.5 + h)], c[0] * .6, .8, c[1] * .6); } }
 
+const SEATS = [[[44, 62, 104], [226, 112, 44], [186, 190, 196]], [[52, 98, 74], [104, 74, 140], [178, 172, 164]], [[122, 44, 62], [124, 170, 206], [190, 188, 184]]]; // lower and upper deck, the band between them, the outer ring
 // A roof measured point by point: triangles straight from the survey, walls down from their rim
-function meshed(m, b, e, zero) { const p = e.pts, n = p.length / 2, X = e.ix, k = n + X.length / 3, at = (i) => (i < n ? [p[i * 2], zero + e.ys[i], p[i * 2 + 1]] : [X[(i - n) * 3], zero + X[(i - n) * 3 + 1], X[(i - n) * 3 + 2]]); m.col = b.c; m.ty = b.wall; for (let i = 0; i < n; i++) { const j = (i + 1) % n, A = at(i), B = at(j), L = Math.hypot(B[0] - A[0], B[2] - A[2]); if (L < .15) continue; const nx = -(B[2] - A[2]) / L, nz = (B[0] - A[0]) / L; m.face([[A[0], b.y0, A[2]], [B[0], b.y0, B[2]], B, A], nx, 0, nz, wallUV(A[0], A[2], (B[0] - A[0]) / L, (B[2] - A[2]) / L, zero, L, Math.min(e.ys[i], e.ys[j]))); } m.col = e.col > 8 ? ROOF[e.col] : b.r; m.ty = F.deck; const lawn = [112, 142, 70], base = m.col; for (let i = 0; i < e.tri.length; i += 3) { const A = at(e.tri[i]), B = at(e.tri[i + 1]), C = at(e.tri[i + 2]), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z); if (l < 1e-6) continue; if (y < 0) { x = -x; y = -y; z = -z; } m.col = Math.max(A[1], B[1], C[1]) < zero + 2.2 ? lawn : base; m.face([A, B, C], x / l, y / l, z / l, (q) => [Math.abs(q[0]) % 64, Math.abs(q[2]) % 64, 0, 0]); } }
+function meshed(m, b, e, zero) { const p = e.pts, n = p.length / 2, X = e.ix, k = n + X.length / 3, at = (i) => (i < n ? [p[i * 2], zero + e.ys[i], p[i * 2 + 1]] : [X[(i - n) * 3], zero + X[(i - n) * 3 + 1], X[(i - n) * 3 + 2]]); m.col = b.c; m.ty = b.wall; for (let i = 0; i < n; i++) { const j = (i + 1) % n, A = at(i), B = at(j), L = Math.hypot(B[0] - A[0], B[2] - A[2]); if (L < .15) continue; const nx = -(B[2] - A[2]) / L, nz = (B[0] - A[0]) / L; m.face([[A[0], b.y0, A[2]], [B[0], b.y0, B[2]], B, A], nx, 0, nz, wallUV(A[0], A[2], (B[0] - A[0]) / L, (B[2] - A[2]) / L, zero, L, Math.min(e.ys[i], e.ys[j]))); } m.col = e.col > 8 ? ROOF[e.col] : b.r; m.ty = F.deck; const lawn = [112, 142, 70], base = m.col, S = SEATS[b.wall === F.glass ? 0 : b.wall === F.loft && e.pts.length > 100 && b.A > 30000 ? 1 : 2]; for (let i = 0; i < e.tri.length; i += 3) { const A = at(e.tri[i]), B = at(e.tri[i + 1]), C = at(e.tri[i + 2]), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z); if (l < 1e-6) continue; if (y < 0) { x = -x; y = -y; z = -z; } const q = e.seat ? e.seat[i / 3] : 0; m.col = q === 1 ? lawn : q > 1 ? S[q - 2] : base; m.face([A, B, C], x / l, y / l, z / l, (q) => [Math.abs(q[0]) % 64, Math.abs(q[2]) % 64, 0, 0]); } }
 
 export function building(m, b, near) {
-  m.id = b.i; m.s = [255, b.s * 255 | 0, b.tr | (b.lift ? 16 : 0), b.cell]; const flats = b.e.filter((e) => !e.shape), last = flats[flats.length - 1];
+  m.id = b.i; m.s = [255, b.s * 255 | 0, b.tr, b.cell]; const flats = b.e.filter((e) => !e.shape), last = flats[flats.length - 1];
   for (const e of b.e) { if (e.tri) meshed(m, b, e, b.zero); else if (e.shape && e.pts.length === 8) pitched(m, b, e, b.zero, near); else flat(m, b, e, b.zero, near, last); }
   if (near && b.type === 2 && b.A > 28 && b.road < 90) garageDoor(m, b);
 }

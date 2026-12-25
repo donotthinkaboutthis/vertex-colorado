@@ -85,13 +85,13 @@ export class Wrecks {
 
   // ---- cars ----
   car(c, from, power) { // hand a car over from the traffic to the scrap heap
-    const L = this.life.cars, i = L.indexOf(c); if (i < 0) return; L.splice(i, 1); const len = this.life.models[c.m].len, h = c.m === 3 ? 1.9 : c.m === 4 ? 1.2 : .8, dx = c.X - from.x, dz = c.Z - from.z, l = Math.hypot(dx, dz) || 1, k = (c.m === 3 ? .45 : 1) * (.7 + R() * .5); if (this.cars.length > 60) this.cars.shift();
+    const L = this.life.cars, i = L.indexOf(c); if (i < 0) return; L.splice(i, 1); const { len, half: h } = this.life.models[c.m], dx = c.X - from.x, dz = c.Z - from.z, l = Math.hypot(dx, dz) || 1, k = (h > 1.5 ? .45 : 1) * (.7 + R() * .5); if (this.cars.length > 60) this.cars.shift();
     const v = c.v || 0, q = new THREE.Quaternion().setFromEuler(E.set(0, c.yaw || 0, 0)); this.cars.push({ m: c.m, x: c.X, y: c.Y + h, z: c.Z, h, len, vx: c.dx * v * .7 + dx / l * power * k * .6, vy: power * k * (.6 + R() * .3), vz: c.dz * v * .7 + dz / l * power * k * .6, q, w: new V3((R() - .5) * 5, (R() - .5) * 5, (R() - .5) * 8).multiplyScalar(k * Math.min(1.4, power / 14)), t: 0, rest: 0, col: [-(c.col.r + .01), c.col.g, c.col.b] });
     this.smokeAt(c.X, c.Y + 1, c.Z, 1.7, 10 + R() * 10, true); this.fires[this.fires.length - 1].on = this.cars[this.cars.length - 1];
   }
   carStep(dt) {
     const o = this.w.origin, n = this.carM.map(() => 0); this.cars = this.cars.filter((c) => {
-      c.t += dt; if (c.t > 75) return false; const long = c.m === 3 ? .9 : 1.05; if (c.rest < 1.2) {
+      c.t += dt; if (c.t > 75) return false; const long = c.h > 1.5 ? .9 : 1.05; if (c.rest < 1.2) {
         c.vy -= 17 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const w = c.w.length(); if (w > .01) c.q.premultiply(Qt.setFromAxisAngle(A.copy(c.w).multiplyScalar(1 / w), w * dt)); const up = A.set(0, 1, 0).applyQuaternion(c.q), u = Math.abs(up.y), fz = Math.abs(P.set(0, 0, 1).applyQuaternion(c.q).y), need = u * c.h + (1 - u) * long * (1 - fz) + fz * c.len * .5, g = this.ground(c.x, c.z, c.y) + need * .96;
         if (c.y < g) { const v = c.vy; c.y = g; if (v < -3) { this.fx.sparks(P.set(c.x, g - need, c.z), 6); this.sound?.clank(this.e.abs.distanceTo(P), Math.min(1, -v / 14)); } c.vy = v < -2.5 ? -v * .28 : 0; const f = Math.exp(-(v < -2.5 ? 2 : 5) * dt * 3); c.vx *= f; c.vz *= f; c.w.multiplyScalar(Math.exp(-5 * dt)); const sg = up.y < 0 ? Math.PI : 0, fw = P.set(0, 0, -1).applyQuaternion(c.q), yaw = Math.atan2(-fw.x, -fw.z); c.q.slerp(Qu.setFromEuler(E.set(0, yaw, sg, 'YXZ')), 1 - Math.exp(-7 * dt)); if (Math.hypot(c.vx, c.vz) < 1 && u > .96) c.rest += dt; }
       }

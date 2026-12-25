@@ -2,6 +2,7 @@
 from common import *
 import pyarrow.parquet as pq, shapely, pickle, gzip, json, struct, shutil, sys
 from multiprocessing import Pool
+from PIL import Image; import io
 from collections import defaultdict
 H = np.load(WORK + 'H2.npy'); C = np.load(WORK + 'C.npy')
 Q16 = lambda h: np.clip(np.rint((h - 1400) * 16), 0, 65535).astype(np.int64)
@@ -28,14 +29,14 @@ BT = dict(house=0, detached=0, garage=2, shed=2, residential=0, apartments=3, co
 def buildings():
     """per tile: one record for every part of every building, in the order of bld.load"""
     import bld
-    t, g = bld.load(); a = t.area.values; ob = shapely.oriented_envelope(g); rect = a / np.maximum(shapely.area(ob), 1); box = ((a < 420) & (rect > .55)) | (rect > .93)
+    t, g = bld.load(('class', 'height', 'num_floors', 'names', 'facade_color')); a = t.area.values; ob = shapely.oriented_envelope(g); rect = a / np.maximum(shapely.area(ob), 1); box = ((a < 420) & (rect > .55)) | (rect > .93)
     simple = shapely.get_exterior_ring(shapely.orient_polygons(np.where(box, ob, shapely.simplify(g, 1.2))))
     ty = t['class'].map(BT); ty = ty.where(ty.notna(), np.where(a < 60, 2, np.where(a < 420, 0, np.where(a < 1500, 4, 6)))).astype(int).values
     h = t.height.values.astype(float); fl = t.num_floors.values.astype(float); h = np.where(np.isnan(h), fl * 3.3, h); told = h.copy()
     d = np.select([ty == 0, ty == 2, ty == 3, ty == 7], [5.5, 3.2, 11, 14], 6.5) + (np.arange(len(t)) * 7919 % 13) / 13 * 1.5
     h = np.clip(np.where(np.isnan(h) | (h < 2.2), d, h), 2.5, 250); name = t.names.map(lambda v: v['primary'] if v is not None else '').values
     sat = np.load(WORK + 'sat.npy', mmap_mode='r') if os.path.exists(WORK + 'sat.npy') else None
-    return dict(t=t, ob=ob, box=box, ring=simple, ty=ty, h=h, told=told, name=name, sat=sat, rows=t.groupby('tile').indices)
+    return dict(t=t, ob=ob, box=box, ring=simple, ty=ty, h=h, told=told, name=name, paint=t.facade_color.values, sat=sat, rows=t.groupby('tile').indices)
 
 PITCH = [(1, 0, 38), (2, 38, 62), (3, 62, 84), (4, 84, 106), (5, 106, 130), (6, 130, 160), (7, 160, 256)]  # roof tones by how bright the laser saw them, as a rank in the tile
 DECKS = np.array([[232, 230, 224], [200, 198, 192], [196, 182, 158], [160, 158, 156], [112, 110, 112], [168, 120, 98], [112, 140, 120], [120, 146, 170]], float)
@@ -48,10 +49,11 @@ def tone(D, r, k, rank, flat, area):
 
 def parts(D, k):
     """[type byte, eave, outline, shape, base angle, a, b, rise, q, touch, underside, colour, mesh]"""
-    rows = D['rows'].get(k[0] * 100 + k[1], []); o = np.array(k) * TILE; f = os.path.expanduser(f'~/gis/roof/{k[0] * 100 + k[1]}.pkl'); R = {}; B = []; sky = []
+    rows = D['rows'].get(k[0] * 100 + k[1], []); o = np.array(k) * TILE; f = os.path.expanduser(f'~/gis/roof/{k[0] * 100 + k[1]}.pkl'); R = {}; B = []; sky = []; looks = []; nb = 0
     if os.path.exists(f): r, _, out = pickle.load(open(f, 'rb')); assert (r == rows).all(); R = dict(zip(r.tolist(), out)); tn = np.array([q[1] for q in out]); order = np.argsort(np.argsort(tn + np.arange(len(tn)) * 1e-6)) * 255 // max(1, len(tn)); rank = dict(zip(r.tolist(), order.tolist()))
     for r in rows:
         ty = int(D['ty'][r]); q = R.get(r, (None, 0))[0]; A = float(D['t'].area.values[r]); told = D['told'][r]
+        if q is not None and D['name'][r] == 'Jeppesen Terminal': q = (q[0], [p for p in q[1] if p[0] != 'P' or p[3] < 17 and p[2] < 19], *q[2:])  # the game has its own tents
         if q is not None:
             P = q[1]; top = max(p[7] + p[8] if p[0] == 'B' else p[2] if p[0] == 'P' else float(p[2].max()) for p in P)
             if told > 26 and told > top * 1.5: # finished after the survey flight: trust the map for the tallest part
@@ -73,11 +75,75 @@ def parts(D, k):
                 elif p[0] == 'P':
                     if not 3 <= len(p[1]) <= 200: continue
                     B.append([fl, p[2], p[1] + o, 0, 0, 0, 0, 0, 0, 0, p[3], tone(D, r, k, rank[r], True, A), None])
-                else: B.append([fl | 64, float(np.median(p[2])), p[1] + o, 0, 0, 0, 0, 0, 0, 0, 0, tone(D, r, k, rank[r], True, A), (p[2], p[3] + o, p[4], p[5])])
+                else: B.append([fl | 64, float(np.median(p[2])), p[1] + o, 0, 0, 0, 0, 0, 0, 0, 0, tone(D, r, k, rank[r], True, A), (p[2], p[3] + o, p[4], np.asarray(p[5]) + (np.outer(p[6], [1024, 0, 0]) if len(p) > 6 else 0))])
                 n += 1
             if not n: continue
+        q = look(D['name'][r], D['paint'][r], ty, top); nb += 1
+        if q: looks.append(struct.pack('<H4B', nb - 1, *q))
         if top >= 32: sky.append([*np.round(shapely.get_coordinates(D['ob'][r])[:4].ravel(), 1).tolist(), round(float(top), 1), D['name'][r]])
-    return B, sky
+    return B, sky, b''.join(looks)
+
+# Well known buildings: wall style of the game (0 plain, 3 glass, 6 brick, 7 flats, 8 office, 9 stone with arched windows) and wall colour
+LOOK = {'Republic Plaza Building': (8, 226, 222, 214), '1801 California Street Building': (3, 88, 100, 118), 'Wells Fargo Center': (8, 172, 122, 106), '1144 Fifteenth': (3, 104, 136, 160), 'Four Seasons Hotel Denver & Private Residences': (8, 214, 200, 176),
+        'Spire': (3, 150, 178, 198), '1670 Broadway': (3, 112, 150, 176), 'Granite Tower': (8, 150, 142, 146), 'Denver Place Building': (8, 196, 170, 146), 'Brooks Tower': (7, 214, 196, 168), 'Lincoln Center': (8, 120, 96, 84), 'Hyatt Regency Denver at Colorado Convention Center': (8, 222, 208, 184),
+        'Union Station': (9, 236, 224, 202), 'State Capitol Building': (9, 224, 220, 212), 'Denver City and County Building': (9, 222, 214, 198), 'Daniels And Fisher Tower': (9, 226, 196, 148), 'Denver Mint': (9, 220, 206, 182), 'Byron White Federal Courthouse': (9, 228, 218, 198),
+        'The Brown Palace Hotel and Spa, Autograph Collection': (9, 164, 92, 72), 'Cathedral Basilica of the Immaculate Conception': (9, 226, 214, 190), 'Coors Field': (6, 166, 84, 62), 'Empower Field at Mile High': (3, 166, 178, 190), 'Ball Arena': (8, 206, 194, 172), "Dick's Sporting Goods Park": (6, 176, 108, 86),
+        'Colorado Convention Center': (3, 142, 166, 184), 'Denver Art Museum Frederick C. Hamilton Building': (0, 176, 180, 188), 'Denver Art Museum': (8, 178, 182, 186), 'Tivoli Student Union': (6, 176, 92, 70), 'Casa Bonita': (9, 236, 158, 164), 'Denver Museum of Nature and Science': (8, 206, 176, 142),
+        'The Westin Denver International Airport': (3, 150, 178, 200), 'Jeppesen Terminal': (3, 226, 230, 232), 'Coors Brewing Company': (8, 186, 178, 164), 'Coors Brewing Materials': (8, 186, 178, 164), 'Downtown Aquarium': (0, 124, 164, 186), 'Convergence Station - Meow Wolf': (0, 236, 232, 226), 'IKEA': (0, 34, 92, 168)}
+
+def look(name, paint, ty, top):
+    """[style or 255, r, g, b] when somebody has written down what the walls look like"""
+    if name in LOOK: return LOOK[name]
+    if not isinstance(paint, str) or len(paint) != 7: return None
+    c = np.array([int(paint[i:i + 2], 16) for i in (1, 3, 5)], float); m = c.mean(); c = np.clip(m + (c - m) * .85, 0, 255); c = np.maximum(c * min(1, 236 / max(c.max(), 1)), 46); r, g, b = c; cool = b > r + 5; st = 255
+    if ty not in (0, 2, 9):
+        if cool and top > 16: st = 3
+        elif r > b * 1.6 and m < 135: st = 6 if top < 34 else 8
+        elif top > 42 and ty != 3: st = 8
+    return (st, *np.rint(c).astype(int).tolist())
+
+ROOM = [14.5, 7.5, 13, 12, 11, 9.5, 8.5]  # road widths of the game
+def shape_of(b):
+    if not b[0] & 16 or b[0] & 128: return shapely.make_valid(shapely.polygons(b[2]))
+    th = (b[4] / 256 + (b[3] >> 3 & 3)) * np.pi / 2; u = np.array([np.cos(th), np.sin(th)]); v = np.array([-u[1], u[0]]); return shapely.polygons([b[2][0] + u * p * b[5] + v * q * b[6] for p, q in ((-1, -1), (-1, 1), (1, 1), (1, -1))])
+def portals(B, roads):
+    """where a street passes through a building the walls stop beside it and only the floors above carry on"""
+    L = [r for r in roads if r[0] <= 6 and not r[1] & 2 and len(r[3]) > 1]; hit = 0
+    if not L or not B: return B, hit
+    G = np.array([shapely.LineString(r[3][:, :2]) for r in L]); tree = shapely.STRtree(G); out = []; i = 0
+    while i < len(B):
+        j = i + 1
+        while j < len(B) and B[j][0] & 32: j += 1
+        g = B[i:j]; i = j; out += g; ground = [shape_of(b) for b in g if not b[10]]; U = shapely.unary_union(ground); q = tree.query(U, 'intersects')
+        if not len(q) or any(b[0] & 64 for b in g): continue
+        way = shapely.line_merge(shapely.unary_union(shapely.intersection(G[q], U))); K = []; edge = shapely.boundary(U); wide = max(ROOM[L[k][0]] for k in q)
+        for w in shapely.get_parts(way):
+            if w.geom_type != 'LineString' or w.length < 9: continue
+            e = shapely.get_coordinates(w)[[0, -1]]
+            if shapely.distance(edge, shapely.points(e)).max() > .7 or shapely.distance(edge, shapely.line_interpolate_point(w, np.linspace(.2, .8, 7), normalized=True)).max() < 2.5: continue
+            K.append(shapely.buffer(w, wide / 2 + 1.1, cap_style='square', join_style='mitre'))
+        if not K: continue
+        K = shapely.unary_union(K); new = []; over = []
+        for b in g:
+            if b[10] > 5: over.append(b); continue
+            P = shape_of(b)
+            if shapely.area(shapely.intersection(P, K)) < 4: new.append(b); continue
+            h = b[1] + b[7] * .5; keep = lambda S: [shapely.get_coordinates(p.exterior)[:-1] for p in shapely.get_parts(shapely.simplify(S, .2)) if p.geom_type == 'Polygon' and p.area > 9 and not shapely.is_empty(shapely.buffer(p, -.7))]; ty = b[0] & 15
+            new += [[ty, h, c, 0, 0, 0, 0, 0, 0, 0, 0, b[11] or 12, None] for c in keep(shapely.difference(P, K)) if len(c) <= 200]
+            if h > 8.4: over += [[ty, h, c, 0, 0, 0, 0, 0, 0, 0, 5.6, b[11] or 12, None] for c in keep(shapely.intersection(P, K)) if len(c) <= 200]
+        if not new: continue
+        new.sort(key=lambda b: -shapely.area(shape_of(b)) * (1 if b[0] & 16 else 1.01)); new += over; del out[-len(g):]; hit += 1
+        for n, b in enumerate(new): out.append([b[0] & ~32 | (32 if n else 0), *b[1:]])
+    return out, hit
+
+def grove(k, B):
+    """the surveyed trees of a tile that do not stand in a house, and none wider than the room beside the wall"""
+    key = k[0] * 100 + k[1]
+    if key not in TALL: return b''
+    x, z, h = TALL[key]; P = shapely.points(x / 16. + k[0] * TILE, z / 16. + k[1] * TILE) if len(x) else np.zeros(0, object); keep = np.ones(len(x), bool); G = [shape_of(b) for b in B if not b[10]]; h = h.copy()
+    if G and len(x):
+        t = shapely.STRtree(G); i, d = t.query_nearest(P, max_distance=7, return_distance=True, all_matches=False); room = np.full(len(x), 99.); room[i[0]] = d; keep = room > 1.1; tall = h / 5.; h = np.where(tall * .17 > room, np.maximum(room / .17, np.minimum(tall, 4.)) * 5, h).astype(np.uint8)
+    return x[keep].tobytes() + z[keep].tobytes() + h[keep].tobytes()
 
 def points(f, cls, filt=None):
     t = pq.read_table(RAW + f + '.parquet').to_pandas(); t = t[t['class'].isin(cls)]
@@ -87,6 +153,12 @@ def bucket(P):
     d = defaultdict(list)
     for x, z in P: d[int(x // TILE), int(z // TILE)].append((x, z))
     return dict(d)
+
+def pictures(key):
+    """the painted ground and the distance to the edge of paved ground, as WebP"""
+    f = os.path.expanduser(f'~/gis/ground/{key}.npz')
+    if not os.path.exists(f): return b'', b''
+    d = np.load(f); w = lambda a, q: (lambda b: (Image.fromarray(a).save(b, 'WEBP', quality=q, method=6), b.getvalue())[1])(io.BytesIO()); return w(d['rgb'], 88), w(d['pave'], 62) if 'pave' in d else b''
 
 def tile(k):
     tx, tz = k; ox, oz = tx * TILE, tz * TILE
@@ -104,7 +176,7 @@ def tile(k):
     f = lambda l: np.clip(np.concatenate(l), -32768, 32767).astype('<i2').tobytes() if l else b''
     Y0 = np.array([Q16(r[3][0, 2]) for r in R], '<u2').tobytes()
     Yd = f([np.diff(Q16(r[3][:, 2])) for r in R])
-    B, sky = parts(BLD, k); u8 = lambda i, s=1.: np.clip(np.rint([b[i] * s for b in B]), 0, 255).astype(np.uint8).tobytes(); u16 = lambda i, s: np.clip(np.rint([b[i] * s for b in B]), 0, 65535).astype('<u2').tobytes()
+    B, sky, looks = parts(BLD, k); B, through = portals(B, R); u8 = lambda i, s=1.: np.clip(np.rint([b[i] * s for b in B]), 0, 255).astype(np.uint8).tobytes(); u16 = lambda i, s: np.clip(np.rint([b[i] * s for b in B]), 0, 65535).astype('<u2').tobytes()
     bt = u8(0); bh = u16(1, 10); bn = bytes(0 if b[0] & 16 and not b[0] & 128 else len(b[2]) for b in B)
     ms = [b[12] for b in B if b[12]]; ms = b''.join(np.clip(np.rint(np.r_[len(m[1]), len(m[3]), np.asarray(m[0]) * 10, ((np.asarray(m[1]).reshape(-1, 2) - [ox, oz]) * 10).ravel(), np.asarray(m[2]) * 10, np.asarray(m[3]).ravel()]), -32768, 32767).astype('<i2').tobytes() for m in ms)
     BD = [xy(b[2], 10) for b in B]
@@ -117,8 +189,8 @@ def tile(k):
     secs = [grid(H[sl]), C[sl].tobytes(), json.dumps(names, ensure_ascii=False).encode(), rk, rf, rn, rc,
             f([d[:, 0] for d in D]), f([d[:, 1] for d in D]), Y0, Yd,
             bt, bh, bn, f([d[:, 0] for d in BD]), f([d[:, 1] for d in BD]),
-            wr, wn, wxy, wy, pt(TREES) if k[0] * 100 + k[1] not in TALL else b'', pt(SIG), u8(3), u8(4), u16(5, 20), u16(6, 20), u8(7, 10), u8(8, 40), u8(9), u16(10, 10), u8(11), ms, b''.join(q.tobytes() for q in TALL.get(k[0] * 100 + k[1], []))]
-    return write(f'{OUT}/t/0/{tx}_{tz}.bin.gz', secs), len(B), sky
+            wr, wn, wxy, wy, pt(TREES) if k[0] * 100 + k[1] not in TALL else b'', pt(SIG), u8(3), u8(4), u16(5, 20), u16(6, 20), u8(7, 10), u8(8, 40), u8(9), u16(10, 10), u8(11), ms, grove(k, B), *pictures(k[0] * 100 + k[1]), looks]
+    return write(f'{OUT}/t/0/{tx}_{tz}.bin.gz', secs), len(B), sky, through, len(looks) // 6
 
 if __name__ == '__main__':
     if len(sys.argv) < 2: shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
@@ -127,7 +199,7 @@ if __name__ == '__main__':
     keys = [(x, z) for x in range(TX) for z in range(TZ)]
     only = [tuple(map(int, a.split('_'))) for a in sys.argv[1:]]  # a few tiles for a test
     with Pool(4) as p: r = p.map(tile, only or keys, 4)
-    s = [q[0] for q in r]; sky = [v for q in r for v in q[2]]; print('L0 MB', sum(s)/1e6, 'max KB', max(s)/1e3, 'parts', sum(q[1] for q in r), 'skyline', len(sky))
+    s = [q[0] for q in r]; sky = [v for q in r for v in q[2]]; print('L0 MB', sum(s)/1e6, 'max KB', max(s)/1e3, 'parts', sum(q[1] for q in r), 'skyline', len(sky), 'streets through buildings', sum(q[3] for q in r), 'known walls', sum(q[4] for q in r))
     if only: sys.exit()
     # coarser levels
     from scipy.ndimage import gaussian_filter
@@ -192,6 +264,7 @@ if __name__ == '__main__':
     for r in wa[wa.names.notna() & wa['class'].isin(['lake', 'reservoir', 'water', 'pond'])].itertuples():
         g = shapely.from_wkb(r.geometry); a = g.area * KX * KZ
         if a > 25000: p = xz(shapely.point_on_surface(g))[0]; lakes.append([r.names['primary'], *np.round(p).astype(int).tolist(), round(a)])
+    Image.open(WORK + 'far.png').save(OUT + '/ground.webp', quality=84, method=6)  # the whole map in one picture, for the distance
     json.dump(dict(tile=TILE, n=N, tx=TX, tz=TZ, levels=levels, lon0=LON0, lat0=LAT0, kx=KX, kz=KZ, lifts=lifts, runs=runs, towns=towns, peaks=peaks, exits=ex, lakes=lakes, sky=sky),
               open(OUT + '/world.json', 'w'), separators=(',', ':'), ensure_ascii=False)
     print(len(lifts), 'lifts', len(runs), 'runs', len(towns), 'towns', len(peaks), 'peaks', len(ex), 'exits', len(lakes), 'lakes', os.path.getsize(OUT + '/world.json')/1e3, 'KB')

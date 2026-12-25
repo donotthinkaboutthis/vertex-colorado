@@ -56,28 +56,21 @@ function carve(H, W, ox, oz, step, list) {
 }
 
 // ---- terrain nodes ---------------------------------------------------------
-// r, g, b, how much the season can tint it
-const COL = [[186, 160, 88, 1], [86, 92, 58, .35], [140, 134, 78, .8], [205, 172, 96, .9], [168, 160, 122, .3], [156, 138, 126, 0], [236, 238, 246, 0], [96, 122, 112, 0],
-  [126, 142, 84, .7], [158, 142, 98, .7], [158, 164, 88, .8], [122, 150, 74, .6], [84, 80, 84, 0], [170, 138, 104, .2], [118, 134, 76, .6], [190, 180, 168, 0]];
-const FAR = COL.map((c) => c.slice()); FAR[1] = [50, 72, 56, .1]; FAR[14] = [98, 116, 66, .5]; FAR[4] = [160, 148, 134, .2];
+// how much the season can tint each kind of cover
+const SEASON = [1, .12, .8, .9, .7, 0, 0, 0, .7, .7, .8, .6, .5, .2, .55, .3];
 
 const SK = (() => { const a = [], s = V * V, e = [(i) => i, (i) => N * V + i, (i) => i * V, (i) => i * V + N], f = [1, 0, 0, 1]; for (let q = 0; q < 4; q++) for (let i = 0; i < N; i++) { const p = e[q](i), r = e[q](i + 1), b = s + q * V + i, d = b + 1; f[q] ? a.push(p, r, b, r, d, b) : a.push(p, b, r, r, b, d); } return a; })(); // the rim that hides cracks between tiles
 const RRX = 108532, RRZ = 32706; // Red Rocks, where the hogback turns red
 function nodeGeometry(lv, H, W, cov, step, wx, wz, holes) {
   // H is W*W with a one cell margin so normals match across neighbours
   const S = 4 * V, nv = V * V + S, pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 4), out = new Float32Array(V * V);
-  let lo = 1e9, hi = -1e9; const pal = lv >= 0 ? FAR : COL, tmp = [0, 0, 0, 0];
+  let lo = 1e9, hi = -1e9; const red = wx < RRX + 1700 && wx + N * step > RRX - 1700 && wz < RRZ + 5300 && wz + N * step > RRZ - 5300;
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
     const o = (j + 1) * W + i + 1, k = j * V + i, h = H[o]; out[k] = h; if (h < lo) lo = h; if (h > hi) hi = h;
     pos[k * 3] = i * step; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * step;
     const nx = (H[o - 1] - H[o + 1]) / (2 * step), nz = (H[o - W] - H[o + W]) / (2 * step), l = 1 / Math.hypot(nx, 1, nz);
-    nor[k * 4] = nx * l * 127; nor[k * 4 + 1] = l * 127; nor[k * 4 + 2] = nz * l * 127;
-    cov(i, j, tmp, pal);
-    const slope = 1 - l, x = wx + i * step, z = wz + j * step;
-    let rk = (slope - .24) / .16; rk = rk < 0 ? 0 : rk > 1 ? 1 : rk; let R = pal[5]; const rr = Math.min(1, Math.max(0, 1.25 - Math.hypot((x - RRX) / 1300, (z - RRZ) / 4200))); if (rr > 0) { R = [R[0] + (176 - R[0]) * rr, R[1] + (100 - R[1]) * rr, R[2] + (72 - R[2]) * rr]; rk = Math.min(1, rk * (1 + rr) + rr * .35 * vnoise(x / 60, z / 90)); }
-    const g = .9 + .2 * vnoise(x / 31, z / 31) + (lv < 2 ? .1 * (hash2(x, z) - .5) : 0) + .14 * (vnoise(x / 240, z / 240) - .5);
-    for (let q = 0; q < 3; q++) col[k * 4 + q] = Math.min(255, (tmp[q] + (R[q] - tmp[q]) * rk) * g);
-    col[k * 4 + 3] = tmp[3] * (1 - rk) * 255;
+    nor[k * 4] = nx * l * 127; nor[k * 4 + 1] = l * 127; nor[k * 4 + 2] = nz * l * 127; col[k * 4 + 3] = cov(i, j) * 255;
+    if (red) col[k * 4] = Math.min(1, Math.max(0, 1.25 - Math.hypot((wx + i * step - RRX) / 1300, (wz + j * step - RRZ) / 4200))) * 255;
   }
   const skirt = step * 1.6 + 3; let s = V * V;
   const put = (k) => { pos[s * 3] = pos[k * 3]; pos[s * 3 + 1] = pos[k * 3 + 1] - skirt; pos[s * 3 + 2] = pos[k * 3 + 2]; for (let q = 0; q < 4; q++) { nor[s * 4 + q] = nor[k * 4 + q]; col[s * 4 + q] = col[k * 4 + q]; } s++; };
@@ -109,7 +102,7 @@ async function node(m) {
       if (a !== ca || b !== cb) { const ia = Math.min(N, Math.max(0, 2 * ca - a)), ib = Math.min(N, Math.max(0, 2 * cb - b)); h = 2 * h - d.h[ib * V + ia]; }
       H[j * W + i] = h;
     }
-    const cov = (i, j, o, pal) => { const c = pal[d.c[j * V + i]]; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = c[3]; };
+    const cov = (i, j) => SEASON[d.c[j * V + i]];
     return nodeGeometry(lv, H, W, cov, step, x * TILE * 2 ** lv, z * TILE * 2 ** lv, []);
   }
   const div = 2 ** -lv, tx = Math.floor(x / div), tz = Math.floor(z / div), t = await tile(tx, tz), step = STEP / div, size = TILE / div;
@@ -130,12 +123,9 @@ async function node(m) {
   carve(H, W, ox - step, oz - step, step, list);
   const holes = [];
   for (const r of t.roads) if (r.flags & TUNNEL) for (let k = 0; k + 3 < r.pts.length; k += 3) holes.push([r.pts[k] - ox, r.pts[k + 1], r.pts[k + 2] - oz, r.pts[k + 3] - ox, r.pts[k + 4], r.pts[k + 5] - oz, roadWidth(r.kind, r.flags) / 2 + 1]);
-  const cov = (i, j, o, pal) => {
-    const gx = (ox + i * step) / STEP, gz = (oz + j * step) / STEP;
-    if (lv === 0) { const c = pal[t.c[gz * V + gx]]; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = c[3]; return; }
-    const jx = (hash2(wx + ox + i * step, wz + oz + j * step) - .5) * .5, a = Math.min(N - 1e-4, Math.max(0, gx + jx)), b = Math.min(N - 1e-4, Math.max(0, gz + jx)), q = Math.floor(a), r = Math.floor(b), u = a - q, v = b - r, k = r * V + q;
-    const c0 = pal[t.c[k]], c1 = pal[t.c[k + 1]], c2 = pal[t.c[k + V]], c3 = pal[t.c[k + V + 1]];
-    for (let n = 0; n < 4; n++) o[n] = (c0[n] * (1 - u) + c1[n] * u) * (1 - v) + (c2[n] * (1 - u) + c3[n] * u) * v;
+  const cov = (i, j) => {
+    const a = Math.min(N - 1e-4, (ox + i * step) / STEP), b = Math.min(N - 1e-4, (oz + j * step) / STEP), q = Math.floor(a), r = Math.floor(b), u = a - q, v = b - r, k = r * V + q, S = SEASON, c = t.c;
+    return (S[c[k]] * (1 - u) + S[c[k + 1]] * u) * (1 - v) + (S[c[k + V]] * (1 - u) + S[c[k + V + 1]] * u) * v;
   };
   return nodeGeometry(lv, H, W, cov, step, wx + ox, wz + oz, holes);
 }
@@ -238,8 +228,8 @@ function waterMesh(t) {
 function streets(t) {
   if (t.near) return t.near; const cells = new Map(), put = (x, y, z, k) => { const c = (z >> 5) * 64 + (x >> 5); let l = cells.get(c); if (!l) cells.set(c, l = []); l.push(x, y, z, k); };
   for (const r of t.roads) if (r.kind <= 7) for (let k = 0; k + 3 < r.pts.length; k += 3) { const P = r.pts, d = Math.hypot(P[k + 3] - P[k], P[k + 5] - P[k + 2]), m = Math.max(1, Math.ceil(d / 5)); for (let i = 0; i < m; i++) { const f = i / m; put(P[k] + (P[k + 3] - P[k]) * f, P[k + 1] + (P[k + 4] - P[k + 1]) * f, P[k + 2] + (P[k + 5] - P[k + 2]) * f, r.kind); } }
-  const over = (b) => { // buildings that real roads pass through (portals, skyways) are lifted clear of the traffic
-    const p = b.e[0].pts, n = p.length / 2; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, best = -1e9; for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); }
+  const over = (p) => { // the highest road under this outline, or a negative number
+    const n = p.length / 2; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, best = -1e9; for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); }
     for (let a = z0 >> 5; a <= z1 >> 5; a++) for (let c = x0 >> 5; c <= x1 >> 5; c++) { const l = cells.get(a * 64 + c); if (l) for (let k = 0; k < l.length; k += 4) { if (l[k + 3] > 6) continue; const x = l[k], z = l[k + 2]; let q = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = p[i * 2 + 1], zj = p[j * 2 + 1]; if (zi > z !== zj > z && x < (p[j * 2] - p[i * 2]) * (z - zi) / (zj - zi) + p[i * 2]) q = !q; } if (q) best = Math.max(best, l[k + 1]); } } return best; };
   const road = (x, z) => { let b = null, bd = 1e9; for (let r = 0; r < 4; r++) { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const l = cells.get(((z >> 5) + j) * 64 + (x >> 5) + i); if (l) for (let k = 0; k < l.length; k += 4) { const d = Math.hypot(l[k] - x, l[k + 2] - z) + (l[k + 3] === 7 ? 14 : 0); if (d < bd) { bd = d; b = [l[k], l[k + 2]]; } } } if (b && bd < r * 32) break; } return b; };
   const cap = (b) => Math.hypot(t.tx * TILE + b.cx - RRX, t.tz * TILE + b.cz - RRZ) < 1200;
@@ -291,18 +281,26 @@ function grids(t, L, S) {
   const flat = (a) => { const o = new Uint32Array(G * G + 1); let n = 0; a.forEach((l, i) => { o[i] = n; n += l.length; }); o[G * G] = n; const d = new Uint32Array(n); a.forEach((l, i) => d.set(l, o[i])); return { o, d }; };
   return { gr: flat(R), gb: flat(B) };
 }
+// Small pictures travel as WebP inside the tile
+const boards = {};
+async function picture(b, n, ch) {
+  if (!b?.byteLength) return null; const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), g = boards[n] ||= new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close();
+  const d = g.getImageData(0, 0, n, n).data; if (ch === 4) return new Uint8Array(d.buffer); const o = new Uint8Array(n * n); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o;
+}
+const paint = async (t) => { const [rgb, pave] = await Promise.all([picture(t.pic, 260, 4), picture(t.pave, 515, 1)]); return rgb && { rgb, pave }; };
+
 async function content(m) {
-  const t = await tile(m.x, m.z), B = blocks(t);
+  const t = await tile(m.x, m.z), B = blocks(t), pic = await paint(t).catch(() => null);
   const roads = roadMesh(t), water = waterMesh(t), big = bigMesh(t, B), tr = trees(t), bld = solids(B);
   // flat copies of the road lines for driving, traffic and people
   const n = t.roads.length, kind = new Uint8Array(n), flags = new Uint8Array(n), name = new Uint16Array(n), off = new Uint32Array(n + 1); let c = 0; t.roads.forEach((r, i) => { kind[i] = r.kind; flags[i] = r.flags | (r.city ? 8 : 0); name[i] = r.name; off[i] = c; c += r.pts.length / 3; }); off[n] = c;
   const pts = new Float32Array(c * 3); t.roads.forEach((r, i) => pts.set(r.pts, off[i] * 3));
   const sig = new Float32Array(t.signals.length / 2 * 3); for (let i = 0; i < sig.length / 3; i++) { sig[i * 3] = t.signals[i * 2]; sig[i * 3 + 1] = ground(t, t.signals[i * 2], t.signals[i * 2 + 1]); sig[i * 3 + 2] = t.signals[i * 2 + 1]; }
   const lines = { kind, flags, name, off, pts, names: t.names }, small = new Uint16Array(16); for (const b of B) if (!b.big) small[((b.cell & 7) >> 1) + (b.cell >> 4) * 4]++;
-  return { roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig };
+  return { roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig, pic };
 }
 const part = async (m) => { const t = await tile(m.x, m.z), B = blocks(t); return { mesh: m.type === 'chunk' ? chunkMesh(t, B, m.c) : m.type === 'cell' ? cellMesh(t, B, m.c) : oneMesh(t, B, m.c) }; };
-const JOBS = { node, tile: content, chunk: part, cell: part, one: part };
+const JOBS = { node, tile: content, chunk: part, cell: part, one: part, repaint: async (m) => ({ pic: await paint(await tile(m.x, m.z)) }) };
 
 function buffers(o, s = new Set()) { if (o && typeof o === 'object') { if (ArrayBuffer.isView(o)) { if (o.buffer.byteLength) s.add(o.buffer); } else for (const k in o) buffers(o[k], s); } return s; }
 self.onmessage = async (e) => {
