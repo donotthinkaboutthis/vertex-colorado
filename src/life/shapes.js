@@ -4,9 +4,9 @@ const DK = hex('#202126'), TY = hex('#1b1b1f'), GL = hex('#24323f'), CH = hex('#
 // markers that the shader swaps for something different on every person
 export const SKIN = [0, 1, 1], HAIR = [0, 1, 0], PANTS = [0, 0, 1];
 
-const disc = (p, x, y, z, r, s, col, n = 12) => p.poly(Array.from({ length: n }, (_, i) => { const a = -s * i / n * 6.2832; return [x, y + Math.sin(a) * r, z - Math.cos(a) * r]; }), col);
+const disc = (p, x, y, z, r, s, col, n = 12) => Part.low && r < .1 ? p : p.poly(Array.from({ length: Part.low ? n = 7 : n }, (_, i) => { const a = s * i / n * 6.2832; return [x, y + Math.sin(a) * r, z - Math.cos(a) * r]; }), col);
 function wheels(p, Z, r, x, w = .23, arch = 1.14) { // x: where the outer face of the tyre sits
-  for (const z of Z) p.mirror((s) => { const n = 14, ring = (o, k) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.2832; return [s * (x - o), r + Math.sin(a) * r * k, z + Math.cos(a) * r * k]; }); p.skin([ring(w, .8), ring(w * .82, 1), ring(w * .18, 1), ring(0, .86)], TY); disc(p, s * (x + .006), r, z, r * .64, s, CH); disc(p, s * (x + .012), r, z, r * .2, s, GY, 6); if (arch) disc(p, s * (x - .012), r + .02, z, r * arch, s, DK, 14); }); return p;
+  for (const z of Z) p.mirror((s) => { const n = Part.low ? 8 : 14, ring = (o, k) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.2832; return [s * (x - o), r + Math.sin(a) * r * k, z + Math.cos(a) * r * k]; }); p.skin(Part.low ? [ring(w, 1), ring(0, 1)] : [ring(w, .8), ring(w * .82, 1), ring(w * .18, 1), ring(0, .86)], TY); disc(p, s * (x + .006), r, z, r * .64, s, CH); disc(p, s * (x + .012), r, z, r * .2, s, GY, 6); if (arch) disc(p, s * (x - .012), r + .02, z, r * arch, s, DK, 14); }); return p;
 }
 // One rounded shell from nose to tail and a cabin on top. y0 sill, hood, belt and tail are heights, cab lists where the screen starts, the roof starts, the pillars stand, the roof ends and the back window ends.
 function car({ L, W, y0 = .24, hood, belt, tail, nose = .16, cab, roof, lean = .20, Z, r = .34, stern = .1, post = PAINT, back = GL }) {

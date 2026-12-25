@@ -287,7 +287,14 @@ async function picture(b, n, ch) {
   if (!b?.byteLength) return null; const im = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), g = boards[n] ||= new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close();
   const d = g.getImageData(0, 0, n, n).data; if (ch === 4) return new Uint8Array(d.buffer); const o = new Uint8Array(n * n); for (let i = 0; i < o.length; i++) o[i] = d[i * 4]; return o;
 }
-const paint = async (t) => { const [rgb, pave] = await Promise.all([picture(t.pic, 260, 4), picture(t.pave, 515, 1)]); return rgb && { rgb, pave }; };
+function shrink(d, n, ch) { // the picture followed by its half, quarter, eighth and so on
+  const all = [d]; let size = d.length; for (let s = n, q = d; s > 1; s >>= 1) {
+    const m = s >> 1, o = new Uint8Array(m * m * ch), A = new Int32Array(m), F = new Float32Array(m); for (let i = 0; i < m; i++) { const c = (i + .5) * s / m - .5; A[i] = Math.floor(c); F[i] = c - A[i]; }
+    for (let j = 0, k = 0; j < m; j++) { const a = A[j] * s, b = a + s, v = F[j]; for (let i = 0; i < m; i++) { const x = A[i], u = F[i]; for (let c = 0; c < ch; c++) { const e = (a + x) * ch + c, f = (b + x) * ch + c; o[k++] = (q[e] * (1 - u) + q[e + ch] * u) * (1 - v) + (q[f] * (1 - u) + q[f + ch] * u) * v + .5; } } }
+    all.push(o); size += o.length; q = o; }
+  const r = new Uint8Array(size); let p = 0; for (const o of all) { r.set(o, p); p += o.length; } return r;
+}
+const paint = async (t) => { const [rgb, pave] = await Promise.all([picture(t.pic, 260, 4), picture(t.pave, 515, 1)]); return rgb && { rgb: shrink(rgb, 260, 4), pave: pave && shrink(pave, 515, 1) }; };
 
 async function content(m) {
   const t = await tile(m.x, m.z), B = blocks(t), pic = await paint(t).catch(() => null);

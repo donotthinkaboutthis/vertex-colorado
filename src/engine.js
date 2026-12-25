@@ -13,8 +13,9 @@ export class Engine {
     this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .6, 260000); this.abs = new THREE.Vector3(); // absolute camera position
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .25; this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.hemi);
-    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.scale = 1; this.setQuality(quality); this.shadowR = 130;
+    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.world.paint.r = this.renderer; this.scale = 1; this.setQuality(quality); this.shadowR = 130;
     addEventListener('resize', () => this.resize());
+    canvas.addEventListener('webglcontextrestored', () => location.reload()); // the map only lives on the graphics card, so if the browser takes that away, start again
   }
   setQuality(q) { this.quality = q; this.world.setQuality(q); const n = [1024, 2048, 2048][q]; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } this.maxPR = [.8, 1, 1.5][q]; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.maxPR) * this.scale; this.renderer.setPixelRatio(1); this.renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.post.size(Math.round(w * pr), Math.round(h * pr), this.quality ? 4 : 0); }
