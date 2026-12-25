@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vertex Colorado</title>
+<script>/* a page opened in the middle of an update can miss a file: try again on its own */addEventListener('error', function (e) { var t = e.target, n; if (!t || !/^(SCRIPT|LINK)$/.test(t.tagName)) return; try { n = +sessionStorage.again || 0; if (n > 4) { document.querySelector('.go').textContent = 'The game did not load. Refresh to try again'; return; } sessionStorage.again = n + 1; } catch (x) { return; } setTimeout(function () { location.reload(); }, 1500 + n * 1500); }, true);</script>
 <meta name="description" content="Explore a 1:1 map of Denver and Summit County as a mech that turns into a 67 Mustang and an F-35.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23c22a22'/><path d='M4 24 12 10l5 8 3-5 8 11z' fill='%23fbf4e8'/></svg>">
 </head>
