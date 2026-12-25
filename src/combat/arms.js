@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { U } from '../world/materials.js';
 import { C } from '../world/format.js';
 import { K, overMat } from '../player/fx.js';
+import { AIM } from '../player/player.js';
 import { Targets } from './targets.js';
 import { Wrecks } from './wreck.js';
 import { rockets } from './gear.js';
@@ -38,7 +39,7 @@ export class Arms {
     this.clock += dt; const p = this.pl, form = this.form, live = on && form && p.tf >= 1, w = this.now, S = live && SPEC[form][w]; this.hot = Math.max(0, this.hot - dt);
     for (const k in this.cd) this.cd[k] -= dt; this.runLater(); let beam = false; this.sight.visible = false;
     if (live) {
-      const cam = this.e.cam, o = this.e.abs; this.dir.copy(FW).applyQuaternion(cam.quaternion); const skip = p.form === 'mech' ? Math.max(3, F.copy(p.pos).sub(o).dot(this.dir)) : 24; this.T.ray(P.copy(o).addScaledVector(this.dir, skip), this.dir, (S.reach || (form === 'jet' ? 3200 : 1200)), { trees: w === 'gun' || w === 'laser' ? 260 : 0 }, H); H.d += skip; this.assist(S, H, o, skip); p.aim.dir.copy(this.dir); p.aim.at.set(H.x, H.y, H.z);
+      const cam = this.e.cam, o = this.e.abs; this.dir.set(0, AIM[form] * Math.tan(cam.fov * Math.PI / 360), -1).normalize().applyQuaternion(cam.quaternion); const skip = p.form === 'mech' ? Math.max(3, F.copy(p.pos).sub(o).dot(this.dir)) : 24; this.T.ray(P.copy(o).addScaledVector(this.dir, skip), this.dir, (S.reach || (form === 'jet' ? 3200 : 1200)), { trees: w === 'gun' || w === 'laser' ? 260 : 0 }, H); H.d += skip; this.assist(S, H, o, skip); p.aim.dir.copy(this.dir); p.aim.at.set(H.x, H.y, H.z);
       const fire = input.fire, press = fire && !this.held; this.held = fire; if (fire) this.hot = 5; if (w === 'missile') this.seek(dt, S, H, o); else this.locks.length = 0;
       if (w === 'bomb') this.predict(form, S, H, fire); if (w === 'laser') { if (fire) { beam = true; this.laser(dt, S, H, o, skip); } } else if (fire) this.trigger(form, w, S, H, press);
       if (w === 'gun') p.aim.spin = fire;

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { WEAPONS, LABEL } from './arms.js';
+import { AIM } from '../player/player.js';
 // Weapon strip, crosshair and lock markers. Plain page elements that only change when something changed.
 const $ = (s) => document.querySelector(s);
 const ICON = {
@@ -17,7 +18,7 @@ export class Hud {
     this.box = $('#arms'); this.ret = $('#ret'); this.locks = []; this.k = {}; this.box.replaceChildren(...WEAPONS.map((w, i) => { const b = document.createElement('button'); b.dataset.w = w; b.title = LABEL[w]; b.innerHTML = `<i></i><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[w]}</svg><span>${LABEL[w]}</span><kbd>${i + 4}</kbd>`; b.onclick = () => pick(w); return b; }));
     const L = $('#locks'); for (let i = 0; i < 7; i++) { const d = document.createElement('div'); d.innerHTML = '<svg viewBox="-16 -16 32 32"><path d="M-13-6v-7h7M13-6v-7H6M-13 6v7h7M13 6v7H6"/></svg>'; L.append(d); this.locks.push(d); }
   }
-  show(form, w) { this.box.classList.toggle('hide', !form); if (!form) return; for (const b of this.box.children) { const on = b.dataset.w === w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (this.w !== w) { this.w = w; this.ret.innerHTML = `<svg viewBox="-32 -32 64 64" class="${w}">${RET[w]}</svg>`; } }
+  show(form, w) { this.box.classList.toggle('hide', !form); if (!form) return; this.ret.style.top = 50 - AIM[form] * 50 + '%'; for (const b of this.box.children) { const on = b.dataset.w === w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (this.w !== w) { this.w = w; this.ret.innerHTML = `<svg viewBox="-32 -32 64 64" class="${w}">${RET[w]}</svg>`; } }
   update(dt, a, live, h) {
     const on = live && !a.hidden; if (this.on !== on) { this.on = on; this.ret.classList.toggle('hide', !on); } if (on) { const hot = h.k === 'car' || h.k === 'man' || h.k === 'ski'; if (this.hot !== hot) { this.hot = hot; this.ret.classList.toggle('hot', hot); } }
     if (a.form && this.w) { const f = a.form + this.w, c = Math.max(0, a.cd[f] || 0), full = a.full || 1, k = c > .15 ? Math.round((1 - Math.min(1, c / full)) * 40) / 40 : 1, b = this.box.querySelector('.on i'); if (b && this.fill !== k + f) { this.fill = k + f; for (const e of this.box.querySelectorAll('i')) e.style.transform = 'scaleX(0)'; b.style.transform = `scaleX(${1 - k})`; } }

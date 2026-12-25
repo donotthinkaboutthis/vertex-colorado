@@ -34,18 +34,19 @@ Plug in or pair the controller, then press any button.
 
 | Control | Action |
 | --- | --- |
-| LB, X, Y | Mech, Mustang, F-35 |
+| D-pad left, up, right | Mech, Mustang, F-35 |
+| D-pad down | Choose a radio station |
 | Left stick | Walk, steer, fly |
 | RT, LT | Mech: fire and aim. Mustang: gas and brake. F-35: throttle up and down |
 | RB | Mech and F-35: fire. Mustang: boost |
-| B | Next weapon, horn in the Mustang, back in menus |
+| X, B | Weapon before, next weapon. In the Mustang, B is the horn. In menus, B goes back |
 | A | Jump jets, handbrake, climb |
-| LS (press) | Sprint, boost, afterburner |
+| LB, or press LS | Sprint, boost, afterburner |
+| Y | Next radio station, hold it to move time forward |
 | Right stick | Look. Press to change camera |
-| D-pad | Station left and right, radio down, time forward up |
 | View, Menu | Map and travel, menu |
 
-Vibration and flight stick direction are in the menu.
+Vibration and flight stick direction are in the menu, and so are separate volumes for effects and for engine and wind.
 
 ## Hosting
 
