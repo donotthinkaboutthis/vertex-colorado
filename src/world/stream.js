@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TILE, N, V, STEP, TX, TZ, WORLD_W, WORLD_D, C, BRIDGE, TUNNEL, roadWidth, fetchGz, decodeNode } from './format.js';
+import { TILE, N, V, STEP, TX, TZ, WORLD_W, WORLD_D, C, BRIDGE, TUNNEL, roadWidth, fetchGz, decodeNode, roofY } from './format.js';
 import { U, terrainMat, roadMat, waterMat, treeMaterial, buildingFar, buildingNear, buildingFarDepth, buildingNearDepth, bldState, cellState, bldSlot } from './materials.js';
 import { coniferGeo, broadleafGeo, coneGeo, puffGeo, blobGeo } from './plants.js';
 import { Q as BQ, PAD } from './buildings.js';
@@ -155,7 +155,15 @@ export class World {
 
   // ---- queries (absolute coordinates) ----
   coarseAt(x, z) { const c = this.coarse, a = Math.min(c.w - 1.001, Math.max(0, x / c.step)), b = Math.min(c.h - 1.001, Math.max(0, z / c.step)), i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, k = j * c.w + i, H = c.H; return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + c.w] * (1 - u) + H[k + c.w + 1] * u) * v; }
+  async stones() { // the red rocks of the foothills, with height maps of their own
+    const L = await new Promise((cb) => { const q = { key: 'rocks', msg: { type: 'rocks' }, home: '51_15', pr: 1, cb }; this.pending.set(q.key, q); this.queue.push(q); }); if (!L) return []; const M = new Map(); this.box = [1e9, -1e9, 1e9, -1e9];
+    for (const r of L) { const a = r.i * 4, b = r.j * 4, c = a + r.w * 4, d = b + r.h * 4, B = this.box; B[0] = Math.min(B[0], a); B[1] = Math.max(B[1], c); B[2] = Math.min(B[2], b); B[3] = Math.max(B[3], d); for (let x = a >> 8; x <= c >> 8; x++) for (let z = b >> 8; z <= d >> 8; z++) { const k = x + z * 1024; M.has(k) ? M.get(k).push(r) : M.set(k, [r]); } } this.rock = M; return L;
+  }
   heightAt(x, z) {
+    const g = this.landAt(x, z), B = this.box; if (!this.rock || x < B[0] || x > B[1] || z < B[2] || z > B[3]) return g; const L = this.rock.get((x >> 8) + (z >> 8) * 1024); if (!L) return g; let top = g;
+    for (const r of L) { const a = x / 4 - r.i, b = z / 4 - r.j, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i > r.w - 2 || j > r.h - 2) continue; const k = j * r.w + i, q = r.q, u = a - i, v = b - j, A = q[k], C = q[k + 1], D = q[k + r.w], E = q[k + r.w + 1]; if (A && C && D && E) top = Math.max(top, 1400 + ((A * (1 - u) + C * u) * (1 - v) + (D * (1 - u) + E * u) * v) / 16); } return top;
+  }
+  landAt(x, z) {
     for (let lv = -2; lv < 5; lv++) {
       const s = TILE * 2 ** lv, i = Math.floor(x / s), j = Math.floor(z / s), n = this.nodes.get(`${lv}_${i}_${j}`); if (!n) continue;
       const st = s / N, a = (x - i * s) / st, b = (z - j * s) / st, p = Math.min(N - 1, Math.floor(a)), q = Math.min(N - 1, Math.floor(b)), u = a - p, v = b - q, k = q * V + p, h = n.h;
@@ -194,9 +202,9 @@ export class World {
     return out;
   }
   sunAt(p, L) { let v = 1, s = 420; const h = Math.hypot(L.x, L.z), t = L.y / Math.max(h, .001); for (let i = 0; i < 13; i++) { const over = (this.coarseAt(p.x + L.x / h * s, p.z + L.z / h * s) - (p.y + t * s + 25)) / (s * .03 + 22); v = Math.min(v, 1 - Math.max(0, Math.min(1, over))); s *= 1.36; } return v; }
-  buildingAt(x, z, r, cb) { // cb(index, tile, pushX, pushZ, depth) for every standing part within r
+  buildingAt(x, z, r, cb) { // cb(index, tile, pushX, pushZ, depth, roof height there) for every standing part within r
     const t = this.tileAt(x, z); if (!t) return; const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gb.d, B = t.bld, f = B.feet;
-    for (let c = t.gb.o[k0], e = t.gb.o[k0 + 1]; c < e; c++) { const i = D[c]; if (this.state(t, B.own[i]) === 255) continue; const a = B.off[i], b = B.off[i + 1]; let inside = false, bd = 1e9, nx = 0, nz = 0; for (let k = a, q = b - 1; k < b; q = k++) { const ax = f[q * 2], az = f[q * 2 + 1], bx = f[k * 2], bz = f[k * 2 + 1]; if (az > lz !== bz > lz && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside; const ex = bx - ax, ez = bz - az, g = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))), dx = lx - ax - ex * g, dz = lz - az - ez * g, d = Math.hypot(dx, dz); if (d < bd) { bd = d; nx = dx / (d || 1); nz = dz / (d || 1); } } if (inside) cb(i, t, -nx, -nz, bd + r); else if (bd < r) cb(i, t, nx, nz, r - bd); }
+    for (let c = t.gb.o[k0], e = t.gb.o[k0 + 1]; c < e; c++) { const i = D[c]; if (this.state(t, B.own[i]) === 255) continue; const a = B.off[i], b = B.off[i + 1]; let inside = false, bd = 1e9, nx = 0, nz = 0; for (let k = a, q = b - 1; k < b; q = k++) { const ax = f[q * 2], az = f[q * 2 + 1], bx = f[k * 2], bz = f[k * 2 + 1]; if (az > lz !== bz > lz && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside; const ex = bx - ax, ez = bz - az, g = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))), dx = lx - ax - ex * g, dz = lz - az - ez * g, d = Math.hypot(dx, dz); if (d < bd) { bd = d; nx = dx / (d || 1); nz = dz / (d || 1); } } if (inside) cb(i, t, -nx, -nz, bd + r, roofY(B, i, lx, lz)); else if (bd < r) cb(i, t, nx, nz, r - bd, roofY(B, i, lx - nx * (bd + .15), lz - nz * (bd + .15))); }
   }
 }
 const AROUND = [[0, 0], [-10, 0], [10, 0], [0, -10], [0, 10]], cl = (v) => (v < 0 ? 0 : v > 1983 ? 31 : v >> 6), cellOf = (x, z) => cl(z) * 32 + cl(x);

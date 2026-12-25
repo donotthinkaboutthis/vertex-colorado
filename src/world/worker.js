@@ -1,6 +1,6 @@
 import earcut from 'earcut';
 import { prep, bigMesh, chunkMesh, cellMesh, oneMesh, solids } from './buildings.js';
-import { TILE, N, V, STEP, TX, TZ, K, BRIDGE, TUNNEL, ONEWAY, C, roadWidth, fetchGz, decodeNode, decodeTile, hash2, vnoise } from './format.js';
+import { TILE, N, V, STEP, TX, TZ, K, BRIDGE, TUNNEL, ONEWAY, C, roadWidth, fetchGz, decodeNode, decodeTile, decodeRocks, hash2, vnoise } from './format.js';
 
 let base = '/world/';
 const cache = new Map();
@@ -300,7 +300,17 @@ async function content(m) {
   return { roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig, pic };
 }
 const part = async (m) => { const t = await tile(m.x, m.z), B = blocks(t); return { mesh: m.type === 'chunk' ? chunkMesh(t, B, m.c) : m.type === 'cell' ? cellMesh(t, B, m.c) : oneMesh(t, B, m.c) }; };
-const JOBS = { node, tile: content, chunk: part, cell: part, one: part, repaint: async (m) => ({ pic: await paint(await tile(m.x, m.z)) }) };
+// every rock as a mesh: grid points nudged about so that no rows show, each square split along its flatter diagonal
+async function rocks() {
+  return decodeRocks(await fetchGz(base + 'rocks.bin.gz')).map((r) => {
+    const { i, j, w, h, q } = r, id = new Int32Array(w * h).fill(-1), P = [], I = [], at = (a, b) => (a < 0 || b < 0 || a >= w || b >= h ? 0 : q[b * w + a]), y0 = 1400 + Math.min(...q.filter((v) => v)) / 16; let n = 0;
+    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) { if (!at(a, b)) continue; const e = at(a - 1, b) && at(a + 1, b) && at(a, b - 1) && at(a, b + 1) ? 2.6 : 0; id[b * w + a] = n++; P.push((a + (hash2(a + i, b + j) - .5) * e / 4) * 4, 1400 + at(a, b) / 16 - y0, (b + (hash2(b + j, a + i + 77) - .5) * e / 4) * 4); }
+    for (let b = 0; b + 1 < h; b++) for (let a = 0; a + 1 < w; a++) { const k = b * w + a, A = id[k], B = id[k + 1], C = id[k + w], D = id[k + w + 1]; if (Math.min(A, B, C, D) < 0) continue; Math.abs(q[k] - q[k + w + 1]) < Math.abs(q[k + 1] - q[k + w]) ? I.push(A, C, D, A, D, B) : I.push(A, C, B, B, C, D); }
+    const N = new Float32Array(n * 3); for (let k = 0; k < I.length; k += 3) { const [a, b, c] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const o of [a, b, c]) { N[o] += x; N[o + 1] += y; N[o + 2] += z; } }
+    const nor = new Int8Array(n * 4); for (let k = 0; k < n; k++) { const l = Math.hypot(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]) || 1; for (let c = 0; c < 3; c++) nor[k * 4 + c] = N[k * 3 + c] / l * 127; } return { ...r, y: y0, pos: Float32Array.from(P), nor, idx: n < 65536 ? Uint16Array.from(I) : Uint32Array.from(I) };
+  });
+}
+const JOBS = { rocks, node, tile: content, chunk: part, cell: part, one: part, repaint: async (m) => ({ pic: await paint(await tile(m.x, m.z)) }) };
 
 function buffers(o, s = new Set()) { if (o && typeof o === 'object') { if (ArrayBuffer.isView(o)) { if (o.buffer.byteLength) s.add(o.buffer); } else for (const k in o) buffers(o[k], s); } return s; }
 self.onmessage = async (e) => {

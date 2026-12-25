@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, propMat, grassMat, patch } from './materials.js';
+import { U, propMat, grassMat, rockMat, patch } from './materials.js';
 import { tuftGeo } from './plants.js';
 import { Part, hex, PAINT } from '../player/build.js';
 import { landmarks } from './landmarks.js';
@@ -56,7 +56,8 @@ export class Props {
   place(o) { const w = o.userData.w, g = this.w.origin; o.position.set(w[0] - g.x, w[1] - g.y, w[2] - g.z); }
   landmarks() {
     const L = this.marks = [], add = (lat, lon, part, rot = 0, dy = 0, high = 10, wide = 8, tough = 300) => { const m = new THREE.Mesh(part.geo(), this.mat); m.castShadow = true; m.rotation.y = rot; Object.assign(m.userData, { ll: [lat, lon, dy], high, wide, tough, rock: !tough }); m.visible = false; this.e.scene.add(m); L.push(m); };
-    landmarks(add);
+    landmarks(add); this.rocks = []; const mesh = (g) => { const m = new THREE.Mesh(g, rockMat); m.castShadow = m.receiveShadow = true; m.visible = false; this.e.scene.add(m); return m; }; mesh(new THREE.BoxGeometry()); // the box is never seen, it only makes the shader ready
+    this.w.stones().then((R) => { for (const r of R) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 4, true)); g.setIndex(new THREE.BufferAttribute(r.idx, 1)); g.computeBoundingSphere(); const m = mesh(g); m.userData.w = [r.i * 4, r.y, r.j * 4]; this.rocks.push(m); } });
     { // the red letters on the roof of Union Station
       const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = 1024; c.height = 256; q.textAlign = 'center'; q.fillStyle = '#ff5a2c'; q.shadowColor = '#ff2a10'; q.shadowBlur = 16; q.font = '800 128px Overpass'; q.fillText('UNION STATION', 512, 116); q.font = '700 84px Overpass'; q.fillText('TRAVEL by TRAIN', 512, 226); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const p = new Part(); for (let i = -3; i <= 3; i++) p.box(i * 5, -.5, 0, .22, 9, .22, DK); p.box(0, 3.9, 0, 32, .16, .16, DK).box(0, -.4, 0, 32, .16, .16, DK); add(39.75308, -105.00007, p, .785, 27.4, 26, 14, 200); const m = L[L.length - 1], sg = new THREE.Mesh(new THREE.PlaneGeometry(32, 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .35 })); for (const s of [1, -1]) { const k = s > 0 ? sg : sg.clone(); k.position.set(0, .1, s * .2); k.rotation.y = s > 0 ? 0 : Math.PI; m.add(k); } }
@@ -70,6 +71,7 @@ export class Props {
   update(dt, p, agl) {
     if ((this.next -= dt) < 0) { this.next = .4; this.made = false; this.sync(p); } this.updateGrass(p, agl); const o = this.w.origin, W = this.w.meta, t = performance.now() * .001;
     for (const g of this.signs.values()) this.place(g); for (const l of W.lifts) if (l.o) { this.place(l.o); const near = Math.min(Math.hypot(l.o.userData.w[0] - p.x, l.o.userData.w[2] - p.z), Math.hypot(l.p[l.p.length - 3] - p.x, l.p[l.p.length - 2] - p.z)); for (const c of l.o.userData.cables) c.visible = near < 1500; if (near < 1500) l.im.visible = true; else l.im.visible = near < 2600; if (Math.hypot(l.o.userData.w[0] - p.x, l.o.userData.w[2] - p.z) < 4200 || l.fresh !== 1) { l.fresh = 1; const sp = t * (l.k ? 5 : 3.6); for (let i = 0; i < l.cnt; i++) { let s = (sp + i / l.cnt * l.tot * 2) % (l.tot * 2); const up = s < l.tot; const r = l.at(up ? s : 2 * l.tot - s, up ? -1 : 1, P); Q.setFromAxisAngle(Y, up ? r : r + Math.PI); M.compose(P, Q, O); l.im.setMatrixAt(i, M); } l.im.instanceMatrix.needsUpdate = true; } }
+    for (const m of this.rocks) { const w = m.userData.w; if (m.visible = Math.hypot(w[0] - p.x, w[2] - p.z) < 30000) this.place(m); }
     for (const m of this.marks) { if (!m.userData.w) { const [la, lo, dy] = m.userData.ll, x = (lo - W.lon0) * W.kx, z = (W.lat0 - la) * W.kz; m.userData.w = [x, 0, z]; m.userData.dy = dy; } const w = m.userData.w, d = Math.hypot(w[0] - p.x, w[2] - p.z); m.visible = d < 26000 && !(m.userData.sink > 1); if (m.visible) { w[1] = this.w.heightAt(w[0], w[2]) + m.userData.dy; this.place(m); } }
   }
 }

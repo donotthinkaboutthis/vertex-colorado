@@ -240,4 +240,15 @@ export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   fColor: `float l=dot(vGr,vec3(.3,.6,.1)); vec3 b=mix(vGr*1.25,l*vec3(1.9,1.3,.42),(1.-vGC.x)*(.25+.35*uAutumn)*vGC.y); b=mix(b,l*vec3(.95,1.45,.40),vGC.x*.35);
   b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); diffuseColor.rgb=b*(.55+.80*vT)*(.85+.3*vGC.z);`,
 });
+// Red sandstone: layers that dip towards the plains, faceted by the light, with dark streaks down the cliffs
+export const rockMat = patch(lambert({}), {
+  key: 'rock', vPars: 'varying vec3 vNw;', vNormal: 'vNw=objectNormal;', fPars: 'varying vec3 vNw; vec3 strat(float i){ float h=h21(vec2(i,7.3)), g=h21(vec2(i,3.1)); return mix(vec3(.61,.27,.18),vec3(.88,.50,.33),h)*(.93+.12*g); }',
+  fNormal: 'vec3 fN=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); normal=normalize(mix(normal,fN*(dot(fN,normal)<0.?-1.:1.),.62));',
+  fColor: `
+  float dist=length(vW-uCam), up=normalize(vNw).y, n1=vn(vW.xz*.33), n2=vn(vW.xz*.021), near=smoothstep(900.,80.,dist); float c=(vW.y+vW.x*.5+vn(vW.xz*.035)*7.+n1*1.1*near)/5.2, i=floor(c), k=c-i, w=clamp(fwidth(c)*1.5,.10,1.);
+  vec3 tc=lin(mix(strat(i),strat(i+1.),smoothstep(1.-w,1.,k))); tc=mix(tc,lin(vec3(.76,.40,.27)),smoothstep(.5,2.,fwidth(c))*.8+.12);
+  float cl=smoothstep(.72,.35,up); tc*=1.-.22*cl*smoothstep(.45,.85,vn(vec2(vW.x+vW.z,vW.z-vW.x)*.16+vec2(vW.y*.02)))*near; tc*=1.-.30*near*cl*smoothstep(.12,.0,abs(k-.5)*.6)*step(.45,h21(vec2(i,9.)));
+  tc=mix(tc,lin(vec3(.62,.60,.36)),smoothstep(.86,.97,up)*smoothstep(.52,.70,vn(vW.xz*.09))*.75); tc*=1.+(n1-.5)*.12*near;
+  float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.; tc=mix(tc,vec3(.86,.89,.97),smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14)); diffuseColor.rgb=tc;`,
+});
 export const propMat = patch(lambert({ vertexColors: true }), { key: 'prop', fColor: 'diffuseColor.rgb=lin(vColor.rgb);' });

@@ -4,7 +4,9 @@ import pyarrow.parquet as pq, shapely, pickle, gzip, json, struct, shutil, sys
 from multiprocessing import Pool
 from PIL import Image; import io
 from collections import defaultdict
-H = np.load(WORK + 'H2.npy'); C = np.load(WORK + 'C.npy')
+H = np.load(WORK + 'H2.npy'); C = np.load(WORK + 'C.npy'); ROCK = None
+if os.path.exists(WORK + 'rocks.npz'): # the red rocks are models of their own: level ground below them, no trees or phantom houses on them
+    _r = np.load(WORK + 'rocks.npz'); H.ravel()[_r['idx']] = _r['val']; C.ravel()[_r['idx']] = 5; ROCK = shapely.from_wkb(bytes(_r['area'].item())); shapely.prepare(ROCK)
 Q16 = lambda h: np.clip(np.rint((h - 1400) * 16), 0, 65535).astype(np.int64)
 
 def grid(h):
@@ -36,7 +38,7 @@ def buildings():
     d = np.select([ty == 0, ty == 2, ty == 3, ty == 7], [5.5, 3.2, 11, 14], 6.5) + (np.arange(len(t)) * 7919 % 13) / 13 * 1.5
     h = np.clip(np.where(np.isnan(h) | (h < 2.2), d, h), 2.5, 250); name = t.names.map(lambda v: v['primary'] if v is not None else '').values
     sat = np.load(WORK + 'sat.npy', mmap_mode='r') if os.path.exists(WORK + 'sat.npy') else None
-    return dict(t=t, ob=ob, box=box, ring=simple, ty=ty, h=h, told=told, name=name, paint=t.facade_color.values, sat=sat, rows=t.groupby('tile').indices)
+    return dict(t=t, ob=ob, box=box, ring=simple, ty=ty, h=h, told=told, name=name, paint=t.facade_color.values, sat=sat, rows=t.groupby('tile').indices, near=shapely.STRtree(simple), ghost=set(np.where(shapely.contains_xy(ROCK, t.cx.values, t.cz.values) & (name == '') & t['class'].isna().values)[0].tolist()) if ROCK is not None else set())
 
 PITCH = [(1, 0, 38), (2, 38, 62), (3, 62, 84), (4, 84, 106), (5, 106, 130), (6, 130, 160), (7, 160, 256)]  # roof tones by how bright the laser saw them, as a rank in the tile
 DECKS = np.array([[232, 230, 224], [200, 198, 192], [196, 182, 158], [160, 158, 156], [112, 110, 112], [168, 120, 98], [112, 140, 120], [120, 146, 170]], float)
@@ -52,8 +54,11 @@ def parts(D, k):
     rows = D['rows'].get(k[0] * 100 + k[1], []); o = np.array(k) * TILE; f = os.path.expanduser(f'~/gis/roof/{k[0] * 100 + k[1]}.pkl'); R = {}; B = []; sky = []; looks = []; nb = 0
     if os.path.exists(f): r, _, out = pickle.load(open(f, 'rb')); assert (r == rows).all(); R = dict(zip(r.tolist(), out)); tn = np.array([q[1] for q in out]); order = np.argsort(np.argsort(tn + np.arange(len(tn)) * 1e-6)) * 255 // max(1, len(tn)); rank = dict(zip(r.tolist(), order.tolist()))
     for r in rows:
+        if r in D['ghost']: continue
         ty = int(D['ty'][r]); q = R.get(r, (None, 0))[0]; A = float(D['t'].area.values[r]); told = D['told'][r]
         if q is not None and D['name'][r] == 'Jeppesen Terminal': q = (q[0], [p for p in q[1] if p[0] != 'P' or p[3] < 17 and p[2] < 19], *q[2:])  # the game has its own tents
+        if q is not None and D['name'][r] == 'Daniels And Fisher Tower': q = (q[0], [p for p in q[1] if p[0] != 'P' or p[3] < 60], *q[2:])  # so has the top of the clock tower
+        if D['name'][r] == 'Casa Bonita': told = 0  # the map gives the height of its bell tower
         if q is not None:
             P = q[1]; top = max(p[7] + p[8] if p[0] == 'B' else p[2] if p[0] == 'P' else float(p[2].max()) for p in P)
             if told > 26 and told > top * 1.5: # finished after the survey flight: trust the map for the tallest part
@@ -102,6 +107,7 @@ def look(name, paint, ty, top):
         elif top > 42 and ty != 3: st = 8
     return (st, *np.rint(c).astype(int).tolist())
 
+SPOTS = [(39.83413, -104.67626, 16), (39.7436, -104.99529, 10), (39.74304, -104.99926, 14), (39.74171, -105.07071, 9)]  # statues that the laser took for trees
 ROOM = [14.5, 7.5, 13, 12, 11, 9.5, 8.5]  # road widths of the game
 def shape_of(b):
     if not b[0] & 16 or b[0] & 128: return shapely.make_valid(shapely.polygons(b[2]))
@@ -140,9 +146,12 @@ def grove(k, B):
     """the surveyed trees of a tile that do not stand in a house, and none wider than the room beside the wall"""
     key = k[0] * 100 + k[1]
     if key not in TALL: return b''
-    x, z, h = TALL[key]; P = shapely.points(x / 16. + k[0] * TILE, z / 16. + k[1] * TILE) if len(x) else np.zeros(0, object); keep = np.ones(len(x), bool); G = [shape_of(b) for b in B if not b[10]]; h = h.copy()
+    x, z, h = TALL[key]; X, Z = x / 16. + k[0] * TILE, z / 16. + k[1] * TILE; P = shapely.points(X, Z) if len(x) else np.zeros(0, object); keep = np.ones(len(x), bool); G = [shape_of(b) for b in B if not b[10]]; h = h.copy()
+    q = BLD['near'].query(shapely.box(k[0] * TILE - 8, k[1] * TILE - 8, (k[0] + 1) * TILE + 8, (k[1] + 1) * TILE + 8)); G += [shapely.make_valid(shapely.polygons(BLD['ring'][i])) for i in q[BLD['t'].tile.values[q] != key]]  # houses that reach over from next door
     if G and len(x):
         t = shapely.STRtree(G); i, d = t.query_nearest(P, max_distance=7, return_distance=True, all_matches=False); room = np.full(len(x), 99.); room[i[0]] = d; keep = room > 1.1; tall = h / 5.; h = np.where(tall * .17 > room, np.maximum(room / .17, np.minimum(tall, 4.)) * 5, h).astype(np.uint8)
+    for la, lo, r in SPOTS: a, b = to_xz(lo, la); keep &= np.hypot(X - a, Z - b) > r
+    if ROCK is not None and len(x): keep &= ~shapely.contains_xy(ROCK, X, Z)
     return x[keep].tobytes() + z[keep].tobytes() + h[keep].tobytes()
 
 def points(f, cls, filt=None):
@@ -224,6 +233,8 @@ if __name__ == '__main__':
                 tot += write(f'{OUT}/t/{lv}/{x}_{z}.bin.gz', [grid(hp[sl]), cp[sl].tobytes()])
         levels[lv] = [nx, nz]
     print('upper MB', tot/1e6)
+    if os.path.exists(WORK + 'rocks.pkl'): # one height map per rock: first column, first row, columns, rows, then metres above 1400 times 16, 0 where there is no rock
+        L = pickle.load(open(WORK + 'rocks.pkl', 'rb')); print('rocks KB', write(OUT + '/rocks.bin.gz', [np.array([[a, b, m.shape[1], m.shape[0]] for a, b, m in L], '<i4').tobytes(), b''.join(m.astype('<u2').tobytes() for _, _, m in L)]) / 1e3)
     # global features
     inf = pq.read_table(RAW + 'infra.parquet').to_pandas(); W = {}
     xz = lambda g: np.column_stack(to_xz(*shapely.get_coordinates(g).T))

@@ -195,7 +195,12 @@ export function chunkMesh(t, B, c) { const m = new BMesh(t.ybase), x = c % 4, z 
 export function cellMesh(t, B, c) { const m = new BMesh(t.ybase); for (const b of B) if (b.cell === c) building(m, b, true); return m.out(); }
 export function oneMesh(t, B, i) { const m = new BMesh(t.ybase, 600); if (B[i]) building(m, B[i], true); return m.out(); }
 export function solids(B) { // outlines for walking into, landing on and shooting at: one per stacked part
-  let n = 0, c = 0; for (const b of B) for (const e of b.e) { n++; c += e.pts.length; } const feet = new Float32Array(c), off = new Uint32Array(n + 1), base = new Float32Array(n), top = new Float32Array(n), own = new Uint16Array(n); n = c = 0;
-  for (const b of B) for (const e of b.e) { feet.set(e.pts, c); off[n] = c / 2; base[n] = e.lo ? b.zero + e.lo : b.lo - .5; top[n] = b.zero + e.h + (e.shape || e.tri ? e.rise * .5 : 0); own[n] = b.i; c += e.pts.length; n++; } off[n] = c / 2;
-  const info = new Float32Array(B.length * 6), cell = new Uint8Array(B.length); B.forEach((b, i) => { info.set([b.cx, b.gl, b.cz, b.H, b.A, b.big ? 1 : 0], i * 6); cell[i] = b.cell; }); return { feet, off, base, top, own, info, cell, col: Uint8Array.from(B.flatMap((b) => b.c.map((v) => v | 0))) };
+  let n = 0, c = 0; for (const b of B) for (const e of b.e) { n++; c += e.pts.length; } const feet = new Float32Array(c), off = new Uint32Array(n + 1), base = new Float32Array(n), top = new Float32Array(n), own = new Uint16Array(n), roof = new Uint32Array(n), rd = [0]; n = c = 0;
+  for (const b of B) for (const e of b.e) {
+    feet.set(e.pts, c); off[n] = c / 2; base[n] = e.lo ? b.zero + e.lo : b.lo - .5; top[n] = b.zero + e.h + (e.shape || e.tri ? e.rise : 0); own[n] = b.i;
+    if (e.tri) { roof[n] = rd.length; const k = e.pts.length / 2; rd.push(5, b.zero + e.h, k + e.ix.length / 3, e.tri.length / 3); for (let i = 0; i < k; i++) rd.push(e.pts[i * 2], b.zero + e.ys[i], e.pts[i * 2 + 1]); for (let i = 0; i < e.ix.length; i += 3) rd.push(e.ix[i], b.zero + e.ix[i + 1], e.ix[i + 2]); for (const v of e.tri) rd.push(v); }
+    else if (e.shape && e.rise > .4 && e.pts.length === 8) { roof[n] = rd.length; const [f, a, w] = frame(e); rd.push(e.shape, b.zero + e.h, f.cx, f.cz, f.ux, f.uz, a, w, e.rise, e.hip || 0); }
+    c += e.pts.length; n++;
+  } off[n] = c / 2;
+  const info = new Float32Array(B.length * 6), cell = new Uint8Array(B.length); B.forEach((b, i) => { info.set([b.cx, b.gl, b.cz, b.H, b.A, b.big ? 1 : 0], i * 6); cell[i] = b.cell; }); return { feet, off, base, top, own, roof, rd: Float32Array.from(rd), info, cell, col: Uint8Array.from(B.flatMap((b) => b.c.map((v) => v | 0))) };
 }

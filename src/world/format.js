@@ -36,6 +36,8 @@ function grid(ab) {
   return h;
 }
 
+// the red rocks: [column, row, columns, rows, heights times 16 above 1400 m] on a 4 m grid, 0 where there is none
+export function decodeRocks(buf) { const s = sections(buf), D = new Int32Array(s[0]), H = new Uint16Array(s[1]), L = []; let o = 0; for (let r = 0; r < D.length; r += 4) { const n = D[r + 2] * D[r + 3]; L.push({ i: D[r], j: D[r + 1], w: D[r + 2], h: D[r + 3], q: H.slice(o, o + n) }); o += n; } return L; }
 export function decodeNode(buf) { const s = sections(buf); return { h: grid(s[0]), c: new Uint8Array(s[1]) }; }
 
 // The map draws a bend as a few straight pieces. This runs a smooth curve through the same points and rounds the sharp corners.
@@ -103,6 +105,22 @@ export function decodeTile(buf) {
   t.looks = new Map(); if (s[35]) { const b = new Uint8Array(s[35]); for (let i = 0; i < b.length; i += 6) t.looks.set(b[i] | b[i + 1] << 8, [b[i + 2], b[i + 3], b[i + 4], b[i + 5]]); } // walls that somebody wrote down
   t.pic = s[33]; t.pave = s[34]; // WebP: the painted ground, and how far it is to the edge of paved ground
   return t;
+}
+
+// How high the roof of part i is above a point of its tile: flat, pitched or measured point by point (see solids() in buildings.js)
+export function roofY(B, i, x, z) {
+  const D = B.rd, r = B.roof[i]; if (!r) return B.top[i]; const kind = D[r], ye = D[r + 1];
+  if (kind < 5) {
+    const dx = x - D[r + 2], dz = z - D[r + 3], ux = D[r + 4], uz = D[r + 5], a = D[r + 6], w = D[r + 7], rise = D[r + 8], hip = D[r + 9], v = dz * ux - dx * uz, s = a - Math.abs(dx * ux + dz * uz), q = w - Math.abs(v); let k;
+    if (kind === 1) k = q / w; else if (kind === 3) k = (v + w) / (2 * w); else if (kind === 2) k = Math.min(q / w, s / Math.max(.5, a - Math.max(0, a - w * (hip || 1)))); else { const d = Math.max(.1, Math.min(hip, w * .8, a * .8)); k = Math.min(q, s) / d; }
+    return ye + rise * Math.max(0, Math.min(1, k));
+  }
+  const V = r + 4, T = V + D[r + 2] * 3, e = T + D[r + 3] * 3; let bd = 1e9, y = ye;
+  for (let t = T; t < e; t += 3) {
+    const a = V + D[t] * 3, b = V + D[t + 1] * 3, c = V + D[t + 2] * 3, ax = D[a], az = D[a + 2], bx = D[b] - ax, bz = D[b + 2] - az, cx = D[c] - ax, cz = D[c + 2] - az, px = x - ax, pz = z - az, m = bx * cz - cx * bz; if (Math.abs(m) < 1e-6) continue;
+    const u = (px * cz - cx * pz) / m, v = (bx * pz - px * bz) / m, o = Math.max(-u, -v, u + v - 1); if (o < bd) { bd = o; const g = Math.max(0, Math.min(1, u)), h = Math.max(0, Math.min(1 - g, v)); y = D[a + 1] * (1 - g - h) + D[b + 1] * g + D[c + 1] * h; if (o <= 0) break; }
+  }
+  return y;
 }
 
 // Small deterministic noise helpers

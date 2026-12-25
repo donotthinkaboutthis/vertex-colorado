@@ -1,4 +1,4 @@
-import { TILE } from '../world/format.js';
+import { TILE, roofY } from '../world/format.js';
 // Finding out what a shot or a blast touches. Everything works in absolute map metres.
 const CELL = 64, cut = {};
 const PEOPLE = 1.75;
@@ -35,11 +35,24 @@ export class Targets {
   cell(o, d, cx, cz, a, b, out) {
     const w = this.w, t = w.tiles.get(`t${cx >> 5}_${cz >> 5}`); if (!t) return; const B = t.bld, f = B.feet, k = (cx & 31) + (cz & 31) * 32, D = t.gb.d, ox = o.x - t.wx, oz = o.z - t.wz, lo = Math.min(o.y + d.y * a, o.y + d.y * Math.min(b, 1e5));
     for (let c = t.gb.o[k], e = t.gb.o[k + 1]; c < e; c++) {
-      const i = D[c], top = B.top[i], bot = B.base[i] - 1; if (lo > top || w.state(t, B.own[i]) === 255) continue; const p = B.off[i], q = B.off[i + 1]; let best = out.d, nx = 0, ny = 1, nz = 0, got = false;
+      const i = D[c], top = B.top[i], bot = B.base[i] - 1; if (lo > top || w.state(t, B.own[i]) === 255) continue; const p = B.off[i], q = B.off[i + 1]; if (B.roof[i]) { this.roof(B, i, ox, o.y, oz, d, p, q, bot, t, out); continue; } let best = out.d, nx = 0, ny = 1, nz = 0, got = false;
       if (d.y < 0 && o.y > top) { const s = (top - o.y) / d.y; if (s < best && inside(f, p, q, ox + d.x * s, oz + d.z * s)) { best = s; got = true; } }
       for (let j = p, h = q - 1; j < q; h = j++) { const ax = f[h * 2], az = f[h * 2 + 1], ex = f[j * 2] - ax, ez = f[j * 2 + 1] - az, m = d.x * ez - d.z * ex; if (Math.abs(m) < 1e-9) continue; const u = ((ax - ox) * d.z - (az - oz) * d.x) / m; if (u < 0 || u > 1) continue; const s = ((ax - ox) * ez - (az - oz) * ex) / m; if (s < 0 || s >= best) continue; const y = o.y + d.y * s; if (y > top || y < bot) continue; best = s; got = true; const l = Math.hypot(ex, ez), g = m > 0 ? -1 : 1; nx = ez / l * g; ny = 0; nz = -ex / l * g; }
       if (got) { out.d = best; out.k = 'bld'; out.t = t; out.b = B.own[i]; out.nx = nx; out.ny = ny; out.nz = nz; }
     }
+  }
+  // a part with a pitched or a measured roof: the walls up to the eaves above that spot, then the roof itself
+  roof(B, i, ox, oy, oz, d, p, q, bot, t, out) {
+    const f = B.feet, D = B.rd, r = B.roof[i], Y = (s, e = 0) => roofY(B, i, ox + d.x * (s + e), oz + d.z * (s + e)); let best = out.d, nx = 0, ny = 1, nz = 0, got = false, s0 = 1e9, s1 = -1e9; const inn = inside(f, p, q, ox, oz);
+    for (let j = p, h = q - 1; j < q; h = j++) { const ax = f[h * 2], az = f[h * 2 + 1], ex = f[j * 2] - ax, ez = f[j * 2 + 1] - az, m = d.x * ez - d.z * ex; if (Math.abs(m) < 1e-9) continue; const u = ((ax - ox) * d.z - (az - oz) * d.x) / m; if (u < 0 || u > 1) continue; const s = ((ax - ox) * ez - (az - oz) * ex) / m; if (s < 0) continue; s0 = Math.min(s0, s); s1 = Math.max(s1, s); if (s >= best) continue; const y = oy + d.y * s, l = Math.hypot(ex, ez), g = m > 0 ? -1 : 1, X = ez / l * g, Z = -ex / l * g; if (y < bot || y > roofY(B, i, ox + d.x * s - X * .1, oz + d.z * s - Z * .1)) continue; best = s; got = true; nx = X; ny = 0; nz = Z; }
+    if (s1 < 0 && !inn) return; if (inn) { s0 = 0; if (s1 < 0) s1 = best; }
+    if (D[r] === 5) { // every triangle of the survey
+      const V = r + 4, T = V + D[r + 2] * 3, e = T + D[r + 3] * 3; for (let k = T; k < e; k += 3) {
+        const a = V + D[k] * 3, b = V + D[k + 1] * 3, c = V + D[k + 2] * 3, ax = D[a], ay = D[a + 1], az = D[a + 2], ux = D[b] - ax, uy = D[b + 1] - ay, uz = D[b + 2] - az, vx = D[c] - ax, vy = D[c + 1] - ay, vz = D[c + 2] - az, X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx, m = X * d.x + Y * d.y + Z * d.z; if (Math.abs(m) < 1e-9) continue;
+        const s = (X * (ax - ox) + Y * (ay - oy) + Z * (az - oz)) / m; if (s < 0 || s >= best) continue; const px = ox + d.x * s - ax, pz = oz + d.z * s - az, w = ux * vz - uz * vx; if (Math.abs(w) < 1e-9) continue; const g = (px * vz - pz * vx) / w, h = (ux * pz - uz * px) / w; if (g < 0 || h < 0 || g + h > 1) continue; best = s; got = true; const l = Math.hypot(X, Y, Z) * (Y < 0 ? -1 : 1); nx = X / l; ny = Y / l; nz = Z / l;
+      }
+    } else { const a = s0 + .02, b = Math.min(s1, best); if (oy + d.y * a > Y(a)) { let u = a; for (let k = 1; k <= 10; k++) { const v = a + (b - a) * k / 10; if (oy + d.y * v > Y(v)) { u = v; continue; } let w = v; for (let n = 0; n < 9; n++) { const c = (u + w) / 2; if (oy + d.y * c > Y(c)) u = c; else w = c; } if (w < best) { best = w; got = true; const x = ox + d.x * w, z = oz + d.z * w, X = roofY(B, i, x - .2, z) - roofY(B, i, x + .2, z), Z = roofY(B, i, x, z - .2) - roofY(B, i, x, z + .2), l = Math.hypot(X, .4, Z); nx = X / l; ny = .4 / l; nz = Z / l; } break; } } }
+    if (got) { out.d = best; out.k = 'bld'; out.t = t; out.b = B.own[i]; out.nx = nx; out.ny = ny; out.nz = nz; }
   }
   groves(x, z, r, cb) { // every group of trees that reaches into a circle, each once
     for (const t of this.w.tiles.values()) { if (this.w.tileDist(t.x, t.z, cut.set(x, z)) > r + 8) continue; for (const e of t.trees) { if (e.lod === 'mid') continue; if (e.lod === 'near' && (Math.abs(t.wx + e.cx - x) > r + 136 || Math.abs(t.wz + e.cz - z) > r + 136)) continue; cb(e, t); } }
