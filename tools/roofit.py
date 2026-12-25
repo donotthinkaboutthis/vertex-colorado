@@ -189,17 +189,17 @@ def roof(H, C, W, s, most, lam):
     return P[:n], E0 / N, E / N
 
 @njit(cache=True)
-def grid(x, y, h, last, own, s):
+def grid(x, y, h, last, own, s, rank=.5):
     """height and kind of every cell. own: 2 footprint, 1 rim beside it, -2 a neighbour. Gaps inside the footprint are filled from the cells around them."""
-    ny, nx = own.shape; n = np.zeros((ny, nx), np.int32); lst = np.zeros((ny, nx, 8), np.float32)
+    ny, nx = own.shape; n = np.zeros((ny, nx), np.int32); lst = np.zeros((ny, nx, 16), np.float32)
     for k in range(len(x)):
         i = int(x[k] / s); j = int(y[k] / s)
         if x[k] < 0 or y[k] < 0 or i >= nx or j >= ny or not last[k]: continue
-        if n[j, i] < 8: lst[j, i, n[j, i]] = h[k]; n[j, i] += 1
+        if n[j, i] < 16: lst[j, i, n[j, i]] = h[k]; n[j, i] += 1
     H = np.full((ny, nx), -99.); C = np.zeros((ny, nx), np.int8); W = np.zeros((ny, nx), np.float32); known = 0
     for j in range(ny):
         for i in range(nx):
-            if n[j, i]: v = np.sort(lst[j, i, :n[j, i]]); H[j, i] = v[(n[j, i] - 1) // 2]; W[j, i] = 1.; known += own[j, i] == 2
+            if n[j, i]: v = np.sort(lst[j, i, :n[j, i]]); H[j, i] = v[int((n[j, i] - 1) * rank)]; W[j, i] = 1.; known += own[j, i] == 2
     for r in range(8):
         G = H.copy(); left = 0
         for j in range(ny):

@@ -249,7 +249,7 @@ const blocks = (t) => prep(t, ground, streets(t));
 
 // ---- trees -------------------------------------------------------------------
 function trees(t) {
-  const G = 256, mask = new Uint8Array(G * G), g = TILE / G; // 8 m cells that must stay clear
+  const G = 256, mask = new Uint8Array(G * G), g = TILE / G, seen = t.tall; // 8 m cells that must stay clear
   const mark = (x, z, r) => { const a = Math.max(0, Math.floor((x - r) / g)), b = Math.min(G - 1, Math.floor((x + r) / g)), c = Math.max(0, Math.floor((z - r) / g)), d = Math.min(G - 1, Math.floor((z + r) / g)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) mask[j * G + i] = 1; };
   for (const r of t.roads) { if (r.flags & TUNNEL) continue; const p = r.pts, w = roadWidth(r.kind, r.flags) / 2 + (r.kind < 3 ? 8 : r.kind < 9 ? 3 : 0); for (let k = 0; k + 3 < p.length; k += 3) { const d = Math.hypot(p[k + 3] - p[k], p[k + 5] - p[k + 2]), n = Math.ceil(d / 6); for (let i = 0; i <= n; i++) mark(p[k] + (p[k + 3] - p[k]) * i / n, p[k + 2] + (p[k + 5] - p[k + 2]) * i / n, w); } }
   for (const b of t.buildings) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const p = b.pts; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } for (let j = Math.max(0, Math.floor(z0 / g)); j <= Math.min(G - 1, Math.floor(z1 / g)); j++) for (let i = Math.max(0, Math.floor(x0 / g)); i <= Math.min(G - 1, Math.floor(x1 / g)); i++) mask[j * G + i] = 1; }
@@ -262,13 +262,22 @@ function trees(t) {
     if (mask[j * G + i]) continue; const h1 = hash2(wx + i * 3 + 7, wz + j * 5 + 3), h2 = hash2(wx + i * 11 + 1, wz + j * 7 + 9), h3 = hash2(wx - i * 5, wz + j * 13), x = (i + h1) * g, z = (j + h2) * g, c = coverAt(t, x, z), X = wx + x, Z = wz + z, alt = t.h[Math.round(z / STEP) * V + Math.round(x / STEP)], keep = h3 < .13;
     let dens = 0, sp = 0; const cl = vnoise(X / 60, Z / 60);
     if (c === C.conifer) dens = .62 + cl * .5; else if (c === C.broadleaf) { dens = .4; sp = 1; } else if (c === C.urban) { dens = alt > 2200 ? .1 : .05; sp = alt > 2200 ? 0 : 1; } else if (c === C.shrub) dens = .12; else if (c === C.grass && alt > 1900 && alt < 3400) dens = cl > .74 ? .2 : .012; else if (c === C.wet) { dens = .1; sp = 1; }
-    if (h3 * 1.0 > dens) continue;
+    if (seen && c !== C.conifer && c !== C.broadleaf) continue; // the survey knows every tree here
+    if (h3 > dens) continue;
     if (c === C.conifer && alt > 2350 && alt < 3150 && vnoise(X / 330 + 9, Z / 330) > .66) sp = 1; // aspen groves
     const s = hash2(i * 31 + wx, j * 37 + wz), v = .82 + s * .36;
     if (sp === 0) { const stunt = Math.max(.35, Math.min(1, (3580 - alt) / 260)), pond = alt < 2350; add(x, z, 0, (pond ? 8 : 9.5) * (.62 + s * .75) * stunt, (pond ? 86 : 58) * v, (pond ? 104 : 88) * v, (pond ? 62 : 66) * v, keep); }
     else { const asp = alt > 2300; add(x, z, 1, (asp ? 9 : 8) * (.65 + s * .6), asp ? 0 : 104 * v, asp ? 100 * v : 130 * v, asp ? 0 : 58 * v, keep); }
   }
-  const tr = t.trees; for (let i = 0; i < tr.length; i += 2) { const s = hash2(tr[i] * 9 + wx, tr[i + 1] * 7 + wz), v = .8 + s * .4, con = s > .86; add(tr[i], tr[i + 1], con ? 0 : 1, (con ? 8 : 6.6) * (.7 + s * .6), con ? 62 * v : 104 * v, con ? 92 * v : 132 * v, con ? 68 * v : 58 * v, i % 6 === 0); }
+  if (seen) { // real trees with real heights; the few that stand in the road step aside
+    const F = 1024, road = new Uint8Array(F * F), put = (x, z, r) => { const c = r / 2, a = x / 2, b = z / 2; for (let j = Math.max(0, Math.floor(b - c)); j <= Math.min(F - 1, b + c); j++) for (let i = Math.max(0, Math.floor(a - c)); i <= Math.min(F - 1, a + c); i++) if ((i + .5 - a) ** 2 + (j + .5 - b) ** 2 < c * c) road[j * F + i] = 1; };
+    for (const r of t.roads) { if (r.flags & TUNNEL || r.kind === K.stream) continue; const p = r.pts, w = roadWidth(r.kind, r.flags) / 2 + 1.4; for (let k = 0; k + 3 < p.length; k += 3) { const d = Math.hypot(p[k + 3] - p[k], p[k + 5] - p[k + 2]), n = Math.ceil(d / 2.5); for (let i = 0; i <= n; i++) put(p[k] + (p[k + 3] - p[k]) * i / n, p[k + 2] + (p[k + 5] - p[k + 2]) * i / n, w); } }
+    for (let i = 0; i < seen.n; i++) {
+      let x = seen.x[i] / 16, z = seen.z[i] / 16; const a = Math.min(F - 1, x >> 1), b = Math.min(F - 1, z >> 1);
+      if (road[b * F + a]) { let d = 1e9, X = 0, Z = 0; for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) { const q = u * u + v * v; if (q < d && a + u >= 0 && b + v >= 0 && a + u < F && b + v < F && !road[(b + v) * F + a + u]) { d = q; X = u; Z = v; } } if (d > 14) continue; x += X * 2; z += Z * 2; }
+      const s = hash2(x * 9 + wx, z * 7 + wz), v = .8 + s * .4, high = t.h[Math.round(z / STEP) * V + Math.round(x / STEP)] > 2250, con = high ? s > .28 : s > .84, h = Math.min(26, Math.max(2.6, seen.h[i] / 5)); add(x, z, con ? 0 : 1, h, con ? 60 * v : high ? 0 : 104 * v, con ? 90 * v : high ? 100 * v : 132 * v, con ? 68 * v : high ? 0 : 58 * v, h > 8 ? i % 3 === 0 : i % 7 === 0);
+    }
+  } else { const tr = t.trees; for (let i = 0; i < tr.length; i += 2) { const s = hash2(tr[i] * 9 + wx, tr[i + 1] * 7 + wz), v = .8 + s * .4, con = s > .86; add(tr[i], tr[i + 1], con ? 0 : 1, (con ? 8 : 6.6) * (.7 + s * .6), con ? 62 * v : 104 * v, con ? 92 * v : 132 * v, con ? 68 * v : 58 * v, i % 6 === 0); } }
   const pack = (a) => { const p = new Float32Array(a.length * 4), q = new Uint8Array(a.length * 4); let lo = 1e9, hi = -1e9; a.forEach((r, i) => { p.set(r.slice(0, 4), i * 4); q.set(r.slice(4).map((v) => Math.min(255, v)), i * 4); lo = Math.min(lo, r[1]); hi = Math.max(hi, r[1] + 16); }); return { p, q, lo, hi, n: a.length }; };
   for (const c of cells) c.sort((a, b) => a[7] - b[7]);
   return { cells: cells.map((c) => c.length ? pack(c) : null), far: far.map((f) => f.length ? pack(f) : null) };

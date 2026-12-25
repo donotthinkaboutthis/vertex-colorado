@@ -1,6 +1,6 @@
 """Pack everything into gzip tiles: t/<level>/<x>_<z>.bin.gz plus world.json."""
 from common import *
-import pyarrow.parquet as pq, shapely, pickle, gzip, json, struct, shutil
+import pyarrow.parquet as pq, shapely, pickle, gzip, json, struct, shutil, sys
 from multiprocessing import Pool
 from collections import defaultdict
 H = np.load(WORK + 'H2.npy'); C = np.load(WORK + 'C.npy')
@@ -20,43 +20,64 @@ def write(path, secs):
     b = gzip.compress(raw, 9, mtime=0); open(path, 'wb').write(b); return len(b)
 
 ROADS = pickle.load(open(WORK + 'roads.pkl', 'rb')); WATER = pickle.load(open(WORK + 'water.pkl', 'rb'))
-BLD = TREES = SIG = None
+BLD = TREES = SIG = None; TALL = pickle.load(open(WORK + 'trees.pkl', 'rb')) if os.path.exists(WORK + 'trees.pkl') else {}
 BT = dict(house=0, detached=0, garage=2, shed=2, residential=0, apartments=3, commercial=4, roof=5, retail=4, industrial=6, terrace=0,
           semidetached_house=0, garages=2, shelter=5, static_caravan=2, carport=5, office=7, school=8, barn=2, warehouse=6, hotel=7,
           church=8, public=8, civic=8, hospital=8, university=8, hangar=6, parking=9, transportation=8, supermarket=4)
 
 def buildings():
-    t = pq.read_table(RAW + 'buildings.parquet', columns=['class', 'height', 'num_floors', 'roof_shape', 'names', 'geometry']).to_pandas()
-    g = shapely.from_wkb(t.geometry.values)
-    g = shapely.transform(g, lambda c: np.column_stack(to_xz(c[:, 0], c[:, 1])))
-    mp = shapely.get_type_id(g) == 6
-    g[mp] = [max(x.geoms, key=lambda q: q.area) for x in g[mp]]
-    a = shapely.area(g); keep = a > 28; g = g[keep]; t = t[keep].reset_index(drop=True); a = a[keep]
-    ob = shapely.oriented_envelope(g); rect = a / np.maximum(shapely.area(ob), 1)
-    box = ((a < 420) & (rect > .55)) | (rect > .93)
-    s = np.where(box, ob, shapely.simplify(g, 1.2))
-    s = shapely.get_exterior_ring(shapely.orient_polygons(s))
-    cen = shapely.get_coordinates(shapely.centroid(g))
+    """per tile: one record for every part of every building, in the order of bld.load"""
+    import bld
+    t, g = bld.load(); a = t.area.values; ob = shapely.oriented_envelope(g); rect = a / np.maximum(shapely.area(ob), 1); box = ((a < 420) & (rect > .55)) | (rect > .93)
+    simple = shapely.get_exterior_ring(shapely.orient_polygons(np.where(box, ob, shapely.simplify(g, 1.2))))
     ty = t['class'].map(BT); ty = ty.where(ty.notna(), np.where(a < 60, 2, np.where(a < 420, 0, np.where(a < 1500, 4, 6)))).astype(int).values
-    h = t.height.values.astype(float); fl = t.num_floors.values.astype(float)
-    h = np.where(np.isnan(h), fl * 3.3, h)
+    h = t.height.values.astype(float); fl = t.num_floors.values.astype(float); h = np.where(np.isnan(h), fl * 3.3, h); told = h.copy()
     d = np.select([ty == 0, ty == 2, ty == 3, ty == 7], [5.5, 3.2, 11, 14], 6.5) + (np.arange(len(t)) * 7919 % 13) / 13 * 1.5
-    h = np.clip(np.where(np.isnan(h) | (h < 2.2), d, h), 2.5, 250)
-    cr, idx = shapely.get_coordinates(s, return_index=True)
-    st = np.searchsorted(idx, np.arange(len(t) + 1))
-    B = defaultdict(list)
-    tx = (cen[:, 0] // TILE).astype(int); tz = (cen[:, 1] // TILE).astype(int)
-    sky = []
-    for i in range(len(t)):
-        if not (0 <= tx[i] < TX and 0 <= tz[i] < TZ): continue
-        p = cr[st[i]:st[i+1]-1]
-        if len(p) < 3 or len(p) > 200: continue
-        B[tx[i], tz[i]].append((ty[i] | (16 if box[i] else 0), h[i], p))
-        if h[i] >= 32:
-            o = shapely.get_coordinates(ob[i])[:4]; n = t.names[i]
-            sky.append([*np.round(o.ravel(), 1).tolist(), round(float(h[i]), 1), n['primary'] if n is not None else ''])
-    print('buildings', len(t), 'skyline', len(sky))
-    return dict(B), sky
+    h = np.clip(np.where(np.isnan(h) | (h < 2.2), d, h), 2.5, 250); name = t.names.map(lambda v: v['primary'] if v is not None else '').values
+    sat = np.load(WORK + 'sat.npy', mmap_mode='r') if os.path.exists(WORK + 'sat.npy') else None
+    return dict(t=t, ob=ob, box=box, ring=simple, ty=ty, h=h, told=told, name=name, sat=sat, rows=t.groupby('tile').indices)
+
+PITCH = [(1, 0, 38), (2, 38, 62), (3, 62, 84), (4, 84, 106), (5, 106, 130), (6, 130, 160), (7, 160, 256)]  # roof tones by how bright the laser saw them, as a rank in the tile
+DECKS = np.array([[232, 230, 224], [200, 198, 192], [196, 182, 158], [160, 158, 156], [112, 110, 112], [168, 120, 98], [112, 140, 120], [120, 146, 170]], float)
+def tone(D, r, k, rank, flat, area):
+    """index into the roof colours of the game: 1 to 7 for shingles, 9 to 16 for flat roofs"""
+    if not flat: return next(c for c, a, b in PITCH if a <= rank < b)
+    if area < 700 or D['sat'] is None: return (13, 12, 12, 11, 10, 10, 9)[min(6, int(rank // 37))]
+    x, z = D['t'].cx.values[r] / 8, D['t'].cz.values[r] / 8; R = max(1, int(area ** .5 / 8 * .3)); S = D['sat'][max(0, int(z) - R):int(z) + R + 1, max(0, int(x) - R):int(x) + R + 1].reshape(-1, 3).astype(float); q = np.median(S, 0); v = np.clip((q / 255) ** .62 * 255 * 1.06, 0, 255); m = v.mean(); w = m + (v - m) * 1.5
+    return 9 + int(np.argmin(((DECKS - w) ** 2).sum(1)))
+
+def parts(D, k):
+    """[type byte, eave, outline, shape, base angle, a, b, rise, q, touch, underside, colour, mesh]"""
+    rows = D['rows'].get(k[0] * 100 + k[1], []); o = np.array(k) * TILE; f = os.path.expanduser(f'~/gis/roof/{k[0] * 100 + k[1]}.pkl'); R = {}; B = []; sky = []
+    if os.path.exists(f): r, _, out = pickle.load(open(f, 'rb')); assert (r == rows).all(); R = dict(zip(r.tolist(), out)); tn = np.array([q[1] for q in out]); order = np.argsort(np.argsort(tn + np.arange(len(tn)) * 1e-6)) * 255 // max(1, len(tn)); rank = dict(zip(r.tolist(), order.tolist()))
+    for r in rows:
+        ty = int(D['ty'][r]); q = R.get(r, (None, 0))[0]; A = float(D['t'].area.values[r]); told = D['told'][r]
+        if q is not None:
+            P = q[1]; top = max(p[7] + p[8] if p[0] == 'B' else p[2] if p[0] == 'P' else float(p[2].max()) for p in P)
+            if told > 26 and told > top * 1.5: # finished after the survey flight: trust the map for the tallest part
+                if len(P) > 1 and P[-1][0] == 'P': P = [*P[:-1], (P[-1][0], P[-1][1], told, P[-1][3])]; top = told
+                elif A < 2600: q = None
+        if q is None:
+            c = shapely.get_coordinates(D['ring'][r])[:-1]
+            if not 3 <= len(c) <= 200: continue
+            B.append([ty | (16 if D['box'][r] else 0) | 128, D['h'][r], c, 0, 0, 0, 0, 0, 0, 0, 0, 0, None]); top = D['h'][r]
+        else:
+            if ty == 4 and top > 24: ty = 8 if top < 60 else 7  # shop fronts do not go up twenty floors
+            n = 0
+            for p in P:
+                fl = ty | (32 if n else 0)
+                if p[0] == 'B':
+                    _, kd, cx, cz, th, a, b, e, rs, h, tb = p; col = tone(D, r, k, rank[r], kd == 0, A); g = n * .1; a -= g; b -= g; e -= n * .08 * (kd > 0); turn = int(np.floor(th / (np.pi / 2) + 1e-9)); base = int(round((th - turn * np.pi / 2) / (np.pi / 2) * 256))
+                    if base == 256: base = 0; turn += 1
+                    B.append([fl | 16, max(1.8, e), np.array([[cx + o[0], cz + o[1]]]), kd | (turn % 4) << 3, base, max(.8, a), max(.8, b), rs, h, tb, 0, col, None])
+                elif p[0] == 'P':
+                    if not 3 <= len(p[1]) <= 200: continue
+                    B.append([fl, p[2], p[1] + o, 0, 0, 0, 0, 0, 0, 0, p[3], tone(D, r, k, rank[r], True, A), None])
+                else: B.append([fl | 64, float(np.median(p[2])), p[1] + o, 0, 0, 0, 0, 0, 0, 0, 0, tone(D, r, k, rank[r], True, A), (p[2], p[3] + o, p[4], p[5])])
+                n += 1
+            if not n: continue
+        if top >= 32: sky.append([*np.round(shapely.get_coordinates(D['ob'][r])[:4].ravel(), 1).tolist(), round(float(top), 1), D['name'][r]])
+    return B, sky
 
 def points(f, cls, filt=None):
     t = pq.read_table(RAW + f + '.parquet').to_pandas(); t = t[t['class'].isin(cls)]
@@ -83,8 +104,9 @@ def tile(k):
     f = lambda l: np.clip(np.concatenate(l), -32768, 32767).astype('<i2').tobytes() if l else b''
     Y0 = np.array([Q16(r[3][0, 2]) for r in R], '<u2').tobytes()
     Yd = f([np.diff(Q16(r[3][:, 2])) for r in R])
-    B = BLD.get(k, [])
-    bt = bytes(b[0] for b in B); bh = np.array([round(b[1] * 10) for b in B], '<u2').tobytes(); bn = bytes(len(b[2]) for b in B)
+    B, sky = parts(BLD, k); u8 = lambda i, s=1.: np.clip(np.rint([b[i] * s for b in B]), 0, 255).astype(np.uint8).tobytes(); u16 = lambda i, s: np.clip(np.rint([b[i] * s for b in B]), 0, 65535).astype('<u2').tobytes()
+    bt = u8(0); bh = u16(1, 10); bn = bytes(0 if b[0] & 16 and not b[0] & 128 else len(b[2]) for b in B)
+    ms = [b[12] for b in B if b[12]]; ms = b''.join(np.clip(np.rint(np.r_[len(m[1]), len(m[3]), np.asarray(m[0]) * 10, ((np.asarray(m[1]).reshape(-1, 2) - [ox, oz]) * 10).ravel(), np.asarray(m[2]) * 10, np.asarray(m[3]).ravel()]), -32768, 32767).astype('<i2').tobytes() for m in ms)
     BD = [xy(b[2], 10) for b in B]
     W = WATER.get(k, []); wr = bytes(len(r) for r in W)
     rings = [q for r in W for q in r]
@@ -95,17 +117,18 @@ def tile(k):
     secs = [grid(H[sl]), C[sl].tobytes(), json.dumps(names, ensure_ascii=False).encode(), rk, rf, rn, rc,
             f([d[:, 0] for d in D]), f([d[:, 1] for d in D]), Y0, Yd,
             bt, bh, bn, f([d[:, 0] for d in BD]), f([d[:, 1] for d in BD]),
-            wr, wn, wxy, wy, pt(TREES), pt(SIG)]
-    return write(f'{OUT}/t/0/{tx}_{tz}.bin.gz', secs)
+            wr, wn, wxy, wy, pt(TREES) if k[0] * 100 + k[1] not in TALL else b'', pt(SIG), u8(3), u8(4), u16(5, 20), u16(6, 20), u8(7, 10), u8(8, 40), u8(9), u16(10, 10), u8(11), ms, b''.join(q.tobytes() for q in TALL.get(k[0] * 100 + k[1], []))]
+    return write(f'{OUT}/t/0/{tx}_{tz}.bin.gz', secs), len(B), sky
 
-def clean(o): return o
 if __name__ == '__main__':
-    shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
-    BLD, sky = buildings()
+    if len(sys.argv) < 2: shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
+    BLD = buildings(); print('buildings', len(BLD['t']))
     TREES = bucket(points('land', ['tree'])[1]); st, sp = points('infra', ['traffic_signals']); SIG = bucket(sp)
     keys = [(x, z) for x in range(TX) for z in range(TZ)]
-    with Pool(4) as p: s = p.map(tile, keys, 16)
-    print('L0 MB', sum(s)/1e6, 'max KB', max(s)/1e3)
+    only = [tuple(map(int, a.split('_'))) for a in sys.argv[1:]]  # a few tiles for a test
+    with Pool(4) as p: r = p.map(tile, only or keys, 4)
+    s = [q[0] for q in r]; sky = [v for q in r for v in q[2]]; print('L0 MB', sum(s)/1e6, 'max KB', max(s)/1e3, 'parts', sum(q[1] for q in r), 'skyline', len(sky))
+    if only: sys.exit()
     # coarser levels
     from scipy.ndimage import gaussian_filter
     PW = 2 ** 7; h = H; tot = 0; levels = {}

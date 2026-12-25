@@ -5,6 +5,8 @@ from common import *
 import shapely, time, traceback, roofit as rf
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from scipy.spatial import Delaunay
+from scipy.interpolate import LinearNDInterpolator
 from rasterio.features import shapes, rasterize
 from rasterio.transform import Affine
 from multiprocessing import get_context
@@ -91,6 +93,27 @@ def levels(H, C, W, own, s, ring, A):
                 out.append((o, L[k], lo))
     return out
 
+# ---- domes, bowls and odd shapes: a mesh pinned to the outline ----------------------
+def mesh(H, C, W, own, s, ring, A, bowl):
+    '''outline with heights, inner points and triangles, or None when the survey is too rough for it'''
+    foot = shapely.polygons(ring); inn = own == 2; core = inn & (W > .99) & (H > -5); G = H[tuple(nd.distance_transform_edt(~core, return_distances=False, return_indices=True))]
+    rough = np.abs(G - nd.median_filter(G, 5))[inn].mean(); G = nd.gaussian_filter(nd.median_filter(G, 5), .7); base = shapely.simplify(foot, 3. if bowl else 1.); base = base if base.is_valid and base.geom_type == 'Polygon' else foot; r = A ** .5
+    gy, gx = np.gradient(G, s); slope = np.hypot(gx, gy)[nd.binary_erosion(inn, iterations=2)]; soft = ((slope > .06) & (slope < 1.6)).mean() if len(slope) else 0
+    rim = shapely.get_coordinates(shapely.segmentize(base, r / 7).exterior)[:-1]; deep = nd.distance_transform_edt(inn) * s > 1.2 * s; near = nd.distance_transform_edt(~deep, return_distances=False, return_indices=True); at = lambda c, g: (np.clip(c[:, 1] / s, 0, H.shape[0] - 1).astype(int), np.clip(c[:, 0] / s, 0, H.shape[1] - 1).astype(int))
+    j, i = at(rim, G); hr = G[near[0][j, i], near[1][j, i]]; P = rim; h = hr; jj, ii = np.nonzero(deep); X = np.stack([(ii + .5) * s, (jj + .5) * s], 1); g = G[jj, ii]
+    if len(rim) > 110 or len(X) < 30: return None
+    for _ in range(18):
+        D = Delaunay(P); z = LinearNDInterpolator(D, h)(X); e = np.abs(np.where(np.isfinite(z), z, g) - g); left = 230 - len(P)
+        if e.max() < .7 or left < 4: break
+        new = []; o = np.argsort(-e)[:4000]
+        for k in o:
+            if e[k] < .7 or len(new) >= min(12, left): break
+            if all(np.hypot(*(X[k] - X[m])) > r / 9 for m in new): new.append(k)
+        if not new: break
+        P = np.concatenate([P, X[new]]); h = np.concatenate([h, g[new]])
+    D = Delaunay(P); z = LinearNDInterpolator(D, h)(X); err = float(np.nanmean(np.abs(z - g))); T = D.simplices; c = P[T].mean(1); T = T[shapely.contains_xy(base, c[:, 0], c[:, 1])]
+    return rim, np.maximum(hr, 1.), P[len(rim):], np.maximum(h[len(rim):], .3), T, err, rough, soft
+
 # ---- pitched roofs ----------------------------------------------------------------
 def tidy(P, ring, own, s):
     """snaps the boxes to the drawn outline, squares up heights and slopes and marks the sides that touch a neighbour"""
@@ -130,8 +153,8 @@ def walls(q):
     if k == rf.SHED: return [k, *b, e + sl * cut, r - 2 * sl * cut, h, o, t]
     return [k, *b, e + sl * cut, r - sl * cut, h, o, t]
 
-def fit(x, z, y, f, ring, lab, i, sh, hg):
-    """parts of one building: ('B', kind, cx, cz, turn, a, b, eave, rise, q, touch) or ('P', outline, height, underside)"""
+def fit(x, z, y, f, ring, lab, i, sh, hg, bowl=False):
+    """parts of one building: ('B', kind, cx, cz, turn, a, b, eave, rise, q, touch) or ('P', outline, height, underside) or ('M', outline, heights, inner points, heights, triangles)"""
     c = ring; m = c.mean(0); th = angle(c); R = np.array([[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]]); A = abs((c[:-1, 0] * c[1:, 1] - c[1:, 0] * c[:-1, 1]).sum()) / 2
     gr = (f >> 2 & 1) > 0; n = np.count_nonzero((f & 3) == 3)
     if n < 6 or n < .12 * A: return None
@@ -142,17 +165,22 @@ def fit(x, z, y, f, ring, lab, i, sh, hg):
     e = (c - m) @ R.T; lo = e.min(0) - 1.6; nx, ny = np.ceil((e.max(0) + 1.6 - lo) / s).astype(int); q = (np.stack([x + sh[0], z + sh[1]], 1) - m) @ R.T - lo; e = e - lo
     gx, gy = np.meshgrid((np.arange(nx) + .5) * s, (np.arange(ny) + .5) * s); w = (np.stack([gx, gy], -1) + lo) @ R + m; S = lab.shape[0]; l = lab[np.clip((w[..., 1] + M) * 2, 0, S - 1).astype(int), np.clip((w[..., 0] + M) * 2, 0, S - 1).astype(int)]
     own = np.where(l == i + 1, 2, np.where(l > 0, -2, 0)).astype(np.int8); near = rf.solid((own == 2).astype(np.uint8), 1); own[(own == 0) & (near > 0)] = 1
-    H, C, W, known = rf.grid(q[:, 0], q[:, 1], y - base, (f >> 1 & 1) > 0, own, s); inn = own == 2; hi = (C == 2).sum()
+    H, C, W, known = rf.grid(q[:, 0], q[:, 1], y - base, (f >> 1 & 1) > 0 if A < 1000 else f >= 0, own, s, .5 if A < 1000 else .7); inn = own == 2; hi = (C == 2).sum()
     if hi < .3 * inn.sum() or hi < 8: return None
     P, E0, E1 = rf.roof(H, C, W, s, 6 if A < 1500 else 9, 9 / (s * s) * .5) if A < 12000 else (np.zeros((0, 9)), 1, 1)
     back = lambda p: (np.asarray(p) + lo) @ R + m
     Q = tidy(P, e, own, s) if len(P) else []
     ar = [(q[2] - q[1]) * (q[4] - q[3]) for q in Q]; flat = sum(a for a, q in zip(ar, Q) if q[0] == 0) / max(1e-6, sum(ar)); hole = ((C == -1) & inn).sum() / inn.sum()
+    def odd(err): # a mesh when the simple shapes miss the mark
+        if not bowl and (A < 1400 or err < .9): return None
+        m2 = mesh(H, C, W, own, s, e, A, bowl)
+        if m2 is None or not bowl and (m2[5] > .42 * err or m2[6] > .45 * err or m2[7] < .5): return None
+        return th, [('M', back(m2[0]), m2[1], back(m2[2]) if len(m2[2]) else np.zeros((0, 2)), m2[3], m2[4])], E1, m2[5]
     if not Q or flat > .72 and A > 110 and hole < .12 or E1 > .72 and A > 420:
         L = levels(H, C, W, own, s, e, A); Z = np.zeros_like(H)
         for p, h, u in L: Z = np.maximum(Z, h * rasterize([p], H.shape, transform=Affine(s, 0, 0, 0, s, 0), dtype=np.uint8))
         k = (C == 2) & (W > .99); err = float(np.minimum(np.abs(H - Z)[k], 12).mean()) if k.any() else 0.
-        return th, [('P', back(shapely.get_coordinates(p.exterior)[:-1]), h, u) for p, h, u in L], E1, err
+        return odd(err) or (th, [('P', back(shapely.get_coordinates(p.exterior)[:-1]), h, u) for p, h, u in L], E1, err)
     if E1 > .74: return None
     out = []; Z = np.zeros_like(H); [rf.paint(np.array(q[:9], float), Z, s) for q in Q]; k = (C == 2) & (W > .99); err = float(np.minimum(np.abs(H - Z)[k], 12).mean()) if k.any() else 0.
     for q in Q:
@@ -163,10 +191,10 @@ def fit(x, z, y, f, ring, lab, i, sh, hg):
         for _ in range(turn % 4): tb = (tb >> 2 & 1) | (tb >> 3 & 1) << 1 | (tb >> 1 & 1) << 2 | (tb & 1) << 3
         if turn & 1: a, b = b, a
         out.append(('B', k, cx, cz, th + turn * np.pi / 2, a, b, ev, r, h, tb))
-    return th, out, E1, err
+    return odd(err) or (th, out, E1, err)
 
 def job(a):
-    key, rows, wkb, src, dst = a
+    key, rows, wkb, bowl, src, dst = a
     try:
         d = np.load(src); assert (d['rows'] == rows).all(); P = d['pts']; off = d['off']; ox, oz = key // 100 * TILE, key % 100 * TILE; rings = [shapely.get_coordinates(p.exterior) - [ox, oz] for p in shapely.from_wkb(wkb)]
         x = P[:, 0] / 28 - 64; z = P[:, 1] / 28 - 64; y = P[:, 2] / 20 + 1200; f = P[:, 3]; hg = None
@@ -175,7 +203,7 @@ def job(a):
         if hg is not None: high = (y - hg[np.clip(z / 2, 0, 1023).astype(int), np.clip(x / 2, 0, 1023).astype(int)] > 2.4) & ((f >> 1 & 1) > 0); sh = shift(lab, x, z, high)
         out = []; stat = [0, 0, 0]
         for i in range(len(rows)):
-            u, v = off[i], off[i + 1]; r = fit(x[u:v], z[u:v], y[u:v], f[u:v], rings[i], lab, i, sh, hg) if v - u > 8 else None; tone = 0
+            u, v = off[i], off[i + 1]; r = fit(x[u:v], z[u:v], y[u:v], f[u:v], rings[i], lab, i, sh, hg, bowl[i]) if v - u > 8 else None; tone = 0
             if r is not None: k = (f[u:v] & 3) == 3; tone = int(np.median(f[u:v][k] >> 8)) if k.any() else 0; stat[0 if r[1][0][0] == 'B' else 1] += 1
             else: stat[2] += 1
             out.append((r, tone))
@@ -185,10 +213,10 @@ def job(a):
 if __name__ == '__main__':
     import bld, pickle
     LD, OD = sys.argv[1:3]; nw = int(sys.argv[3]) if len(sys.argv) > 3 else 4; only = list(map(int, sys.argv[4:])); os.makedirs(OD, exist_ok=True); t0 = time.time(); cache = OD + 'foot.pkl'
-    if not os.path.exists(cache): t, g = bld.load(cols=('class',)); pickle.dump((t.tile.values, shapely.to_wkb(g)), open(cache, 'wb'), 4)
-    tl, W = pickle.load(open(cache, 'rb')); o = np.argsort(tl, kind='stable'); k, s = np.unique(tl[o], return_index=True); by = dict(zip(k.tolist(), np.split(o, s[1:]))); todo = []
+    if not os.path.exists(cache): t, g = bld.load(cols=('class', 'names')); nm = t.names.map(lambda v: v['primary'] if v is not None else '').astype(str); bowl = (t['class'].eq('stadium') | nm.str.contains(r'(?:Field|Field at .*|Arena|Coliseum|Stadium)$')) & (t.area > 6000); pickle.dump((t.tile.values, shapely.to_wkb(g), bowl.values), open(cache, 'wb'), 4); print(nm[bowl].tolist())
+    tl, W, BW = pickle.load(open(cache, 'rb')); o = np.argsort(tl, kind='stable'); k, s = np.unique(tl[o], return_index=True); by = dict(zip(k.tolist(), np.split(o, s[1:]))); todo = []
     for k in sorted(only or by, key=lambda k: -len(by[k])):
-        if os.path.exists(LD + f'{k}.npz') and (only or not os.path.exists(OD + f'{k}.pkl')): todo.append((k, by[k], W[by[k]], LD + f'{k}.npz', OD + f'{k}.pkl'))
+        if os.path.exists(LD + f'{k}.npz') and (only or not os.path.exists(OD + f'{k}.pkl')): todo.append((k, by[k], W[by[k]], BW[by[k]], LD + f'{k}.npz', OD + f'{k}.pkl'))
     print('tiles', len(todo), '%.0fs' % (time.time() - t0), flush=True); done = 0; S = np.zeros(3, int)
     with get_context('fork').Pool(nw, maxtasksperchild=60) as pool:
         for r in pool.imap_unordered(job, todo):
