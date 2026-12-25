@@ -21,7 +21,7 @@ export class FX {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); 'ABCD'.split('').forEach((c, i) => g.setAttribute('i' + c, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0;
     this.m = overMat({ uL: { value: new THREE.Color() }, uK: { value: new THREE.Color() }, uD: { value: new V3() } }, engine.post.fxU,
       `attribute vec4 iA,iB,iC,iD; varying vec4 vC; varying vec2 vQ; flat varying vec4 vK, vF;
-      void main(){ vec3 c=(viewMatrix*vec4(iA.xyz,1.)).xyz, o; float s=iA.w*.5; vec2 q=position.xy; vQ=q; vC=iB; if(iC.w<3.5&&iC.w>1.5) vC.a*=smoothstep(.7,4.2,-c.z); vK=vec4(iC.w,iD.x,iD.y,s); vF=haze(iA.xyz-cameraPosition);
+      void main(){ vec3 c=(viewMatrix*vec4(iA.xyz,1.)).xyz, o; float s=iA.w*.5; vec2 q=position.xy; vQ=q; vC=iB; if(iC.w<3.5&&iC.w>1.5){ float w=smoothstep(2.4,5.2,-c.z); vC.a*=w; if(w<=0.) s=0.; } vK=vec4(iC.w,iD.x,iD.y,s); vF=haze(iA.xyz-cameraPosition);
         if(iC.w>3.5){ vec3 d=(viewMatrix*vec4(iC.xyz,0.)).xyz; float L=length(d); d=L>.001?d/L:vec3(0.,1.,0.); vec3 sd=cross(d,normalize(c)); float sl=length(sd); sd=sl>.001?sd/sl:vec3(1.,0.,0.); float w=max(s,-c.z*.0011); o=d*q.y*iD.w*.5+sd*q.x*w; }
         else { o=vec3(q*s,0.); if(iC.w>1.5){ o.xy*=1.12; vQ*=1.12; } }
         vec3 p=c+o; vZ=-p.z; gl_Position=projectionMatrix*vec4(p,1.); }`,
@@ -53,7 +53,7 @@ export class FX {
     for (let k = 0; k < 4; k++) {
       const rear = k > 1, a = rear ? -1.32 : 1.42, b = (k & 1 ? .80 : -.80), x = fx * a - fz * b, z = fz * a + fx * b, y = P.y - (N.x * x + N.z * z) / Math.max(.3, N.y); T.mark(k, P.x + x, y, P.z + z, N, paved ? (rear ? Math.min(.72, this.hot * 1.1) : lock) : sp > .6 ? .26 : 0, paved);
       const rate = paved ? (rear && hot > .06 ? (5 + 21 * hot) * (.4 + .6 * thin) : 0) : sp > 3 || hot > .1 ? (2 + sp * .42 + hot * 22) * (rear ? 1 : .35) : 0; let n = rate * dt + R() | 0; n = Math.min(n, 3);
-      while (n--) { const q = R(), kick = paved ? 0 : hot * 4, back = Math.min(6, Math.max(0, D.spin) * .22) + kick; this.emit(_p.set(P.x + x - V.x * dt * q, y + .18, P.z + z - V.z * dt * q), _v.set(V.x * .16 - fx * back + (R() - .5) * 1.6, .5 + R() * (paved ? 1 : 1.6), V.z * .16 - fz * back + (R() - .5) * 1.6), { l: paved ? .45 + hot * .75 + R() * .5 : .6 + R() * .7, s0: .3 + hot * .25, s1: paved ? 1.1 + hot * 1.5 + R() * .7 : 1.5 + sp * .04 + R(), c: col, a: paved ? (.20 + hot * .30) * thin : .42, k: K.puff, drag: 1.6, g: -.25 }); }
+      while (n--) { const q = R(), kick = paved ? 0 : hot * 4, back = Math.min(6, Math.max(0, D.spin) * .22) + kick; this.emit(_p.set(P.x + x - V.x * dt * q, y + .18, P.z + z - V.z * dt * q), _v.set(V.x * .16 - fx * back + (R() - .5) * 1.6, .5 + R() * (paved ? 1 : 1.6), V.z * .16 - fz * back + (R() - .5) * 1.6), { l: paved ? .40 + hot * .50 + R() * .45 : .6 + R() * .7, s0: .3 + hot * .25, s1: paved ? 1.05 + hot * 1.2 + R() * .6 : 1.5 + sp * .04 + R(), c: col, a: paved ? (.20 + hot * .30) * thin : .42, k: K.puff, drag: 1.6, g: -.25 }); }
     }
   }
   sparks(p, n, sp = 14, dy = .8) { for (let i = 0; i < n; i++) this.emit(_p.set(p.x, p.y + dy, p.z), _v.set((R() - .5) * sp, R() * sp * .6, (R() - .5) * sp), { l: .25 + R() * .4, s0: .10, s1: .04, c: [3, 1.6, .5], a: 1, g: 14, k: 4, len: .9, drag: .6 }); }
