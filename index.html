@@ -12,10 +12,13 @@
   <div id="where" class="hud"><b></b><span></span></div>
   <div id="rad" class="hud"><button id="radb"><b></b><span></span></button></div>
   <div id="mini" class="hud"><canvas aria-label="Minimap"></canvas></div>
+  <div id="hp" class="hud hide" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8.200 2 5.200 4.300 3 7.100 3c2 0 3.800 1.100 4.900 2.900C13.100 4.100 14.900 3 16.900 3 19.700 3 22 5.200 22 8.200c0 3.800-3 7.300-10 12.800z"/></svg><div><i></i></div><span>100</span></div>
+  <div id="base" class="hud hide" role="meter" aria-label="Health of the alien base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><b></b><span></span><div><i></i></div></div>
   <div id="speed" class="hud"><b>0</b><i>mph</i><div></div></div>
   <div id="forms" class="hud"><button data-f="mech"><kbd>1</kbd><kbd class="g"><svg class="dp" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6z"/><path d="M1 7h6v6H1z"/></svg></kbd>Mech</button><button data-f="car"><kbd>2</kbd><kbd class="g"><svg class="dp" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6z"/><path d="M7 1h6v6H7z"/></svg></kbd>Mustang</button><button data-f="jet"><kbd>3</kbd><kbd class="g"><svg class="dp" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6z"/><path d="M13 7h6v6h-6z"/></svg></kbd>F-35</button></div>
   <div id="arms" class="hud hide" role="group" aria-label="Weapons"></div>
   <div id="ret" class="hide" aria-hidden="true"></div><div id="locks" aria-hidden="true"></div>
+  <div id="hits" aria-hidden="true"><svg viewBox="-100 -100 200 200"><path d="M-33-84A90 90 0 0 1 33-84"/></svg><svg viewBox="-100 -100 200 200"><path d="M-33-84A90 90 0 0 1 33-84"/></svg><svg viewBox="-100 -100 200 200"><path d="M-33-84A90 90 0 0 1 33-84"/></svg><svg viewBox="-100 -100 200 200"><path d="M-33-84A90 90 0 0 1 33-84"/></svg></div>
   <div id="toast" class="hud hide"><b></b><span></span></div>
   <div id="tip" class="hud hide"></div>
 </div>
@@ -35,6 +38,9 @@
     <div style="font-size:14px;display:grid;gap:6px">Paint<div class="sw"></div></div>
     <button id="fix">Rebuild everything</button>
   </div>
+  <h2>Alien invasion</h2>
+  <p class="war"></p>
+  <div class="row"><label class="ck"><input id="aliens" type="checkbox">Aliens in the towns</label><button id="again" class="hide">Bring the aliens back</button></div>
   <h2>Keyboard and mouse</h2>
   <div class="keys"><b>1, 2, 3 or F</b><span>Transform: mech, Mustang, F-35</span><b>W A S D</b><span>Move and steer. In the air, W and S set the throttle, A and D bank</span><b>Shift</b><span>Boost, sprint, afterburner</span><b>Space, C</b><span>Mech jump jets, handbrake, climb. C dives, or looks behind in the Mustang</span><b>Drift</b><span>Turn in, tap Space and stay on the gas. Steer to set the angle, let go to straighten up</span><b>Mouse</b><span>Click the game once to look around. Then left click or G fires, right click aims, scroll zooms</span><b>Z, X or 4 to 8</b><span>Change weapon: guns, rockets, missiles, bombs, laser</span><b>M, R, V</b><span>Map and travel, radio, camera. Q and E change station</span><b>T, P, Esc</b><span>Move time forward, photo mode, menu</span></div>
   <h2>Xbox controller</h2>

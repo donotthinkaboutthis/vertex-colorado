@@ -50,6 +50,19 @@ To drift in the Mustang, turn in, tap the handbrake (RB, A or Space) and stay on
 
 Vibration and flight stick direction are in the menu, and so are separate volumes for effects and for engine and wind.
 
+## Alien invasion
+
+Ten towns start with an alien base: Dillon, Keystone, Frisco, Breckenridge, Winter Park, Georgetown, Idaho Springs, Evergreen, Golden and downtown Denver. A green beam stands over each of them, and the map shows them too. Destroy the base to free the town.
+
+- Creatures on the ground hunt people, leap at you and spit.
+- Three legged war machines grab people with their tentacles, stomp and fire a heat ray.
+- Saucers beam people up, circle you, chase the F-35 and can lift the mech or the Mustang.
+- The base throws orbs that follow you, strikes with tentacles when you are close, and sends out replacements.
+
+You have 100 health in every form. It comes back after five seconds without a hit, and a little with every alien you destroy. At zero you are rebuilt on a road outside the town and the base keeps its damage. Every creature, egg, war machine and saucer you destroy weakens the base, so the Mustang can fight by running them over. Free towns are saved in the browser. The menu can switch the aliens off or bring them back.
+
+The code is in `src/alien`: `towns.js` has the places and how hard each one is.
+
 ## Hosting
 
 The site is static. On Cloudflare Pages use build command `npm run build` and output folder `dist`. The prebuilt map lives in `public/world` (about 135 MB in 3,800 small files, the largest is 200 KB).

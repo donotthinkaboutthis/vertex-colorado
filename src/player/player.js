@@ -39,8 +39,10 @@ export class Player {
     const used = new Set(), a2b = na.map((v) => { let q = 0, d = 1e9; nb.forEach((u, i) => { const e = u.distanceTo(v) + (used.has(i) ? .8 : 0); if (e < d) { d = e; q = i; } }); used.add(q); return q; }), b2a = nb.map((v) => { let q = 0, d = 1e9; na.forEach((u, i) => { const e = u.distanceTo(v); if (e < d) { d = e; q = i; } }); return q; });
     return { a, b, a2b, b2a };
   }
+  hide() { for (const f of FORMS) this.f[f].root.visible = false; }
   update(dt, k) { // k: input state
-    if (this.pending) return; this.dt = dt; if (this.tf < 1) this.tf = Math.min(1, this.tf + dt / .95);
+    if (this.pending) return; if (this.gone) { this.dt = dt; this.camera(dt, k); this.hide(); return; } // blown up, waiting for a new body
+    this.dt = dt; if (this.tf < 1) this.tf = Math.min(1, this.tf + dt / .95);
     this.boost = damp(this.boost, k.boost && this.speed > 8 ? 1 : 0, 4, dt); this.airborne = this.air > .12;
     const c = this.pedals; c.gas = k.gas; c.brake = k.stop; c.hand = k.brake; c.steer = k.x; c.boost = k.gas > .1 ? this.boost : 0; this.rub = 0;
     const n = this.form === 'jet' ? clamp(Math.ceil(this.speed * dt / 14), 1, 5) : clamp(Math.ceil(this.speed * dt / 1.2), 1, 6); for (let i = 0; i < n; i++) this[this.form](dt / n, k);

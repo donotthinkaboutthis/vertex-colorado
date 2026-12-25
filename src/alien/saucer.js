@@ -1,0 +1,42 @@
+import * as THREE from 'three';
+import { K } from '../player/fx.js';
+// Flying saucers. They hover over people and beam them up, circle whoever fights back, and chase the jet.
+const V3 = THREE.Vector3, R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), A = new V3(), B = new V3(), Z0 = new V3();
+export function make(inv, x, z, up = 60) { return { foe: true, kind: 'disc', mid: 0, X: x, Y: inv.top(x, z) + up, Z: z, vx: 0, vy: 0, vz: 0, r: 8, hp: 460, max: 460, worth: .05, flash: 0, spin: R() * 6, tx: 0, tz: 0, mode: 'roam', think: R() * .5, beam: 0, shots: 0, gun: 2 + R() * 2, pull: 5 + R() * 5, a: R() * 6.28, dir: R() < .5 ? -1 : 1, wait: R() * 2, mad: 0, ph: R() * 6, to: null, who: null, hold: null, foot: null }; }
+export function step(inv, u, dt) {
+  const you = inv.you; u.flash = Math.max(0, u.flash - dt * 6); if (u.dead) return fall(inv, u, dt);
+  const dx = you.x - u.X, dy = you.y - u.Y, dz = you.z - u.Z, d = Math.hypot(dx, dz), e = Math.hypot(d, dy), b = inv.hive, home = Math.hypot(u.X - b.X, u.Z - b.Z); u.mad -= dt; u.gun -= dt; u.pull -= dt; u.wait -= dt; u.a += dt * .33 * u.dir;
+  if ((u.think -= dt) < 0) {
+    u.think = .3 + R() * .2; const see = !you.gone && (you.low ? d < 430 : e < 1900 && home < 3000), busy = u.hold || u.mode === 'lift';
+    if (!busy) { if (see && (u.mad > 0 || inv.first(u))) u.mode = 'fight'; else if (u.mode !== 'take' || !u.who || !inv.life.people.includes(u.who)) { this_free(u); let q = 240, m = null; if (u.wait < 0) for (const c of inv.life.people) { if (c.X === undefined || c.taken) continue; const l = Math.hypot(c.X - u.X, c.Z - u.Z); if (l < q) { q = l; m = c; } } if (m) { m.taken = u; u.who = m; u.mode = 'take'; } else { u.mode = 'roam'; if (!u.to || Math.hypot(u.to[0] - u.X, u.to[1] - u.Z) < 20) u.to = inv.ring(40, 260); } } if (u.mode === 'fight') this_free(u); }
+    u.floor = Math.max(inv.top(u.X, u.Z), inv.top(u.X + u.vx * .9, u.Z + u.vz * .9), inv.top(u.X + u.vx * 1.8, u.Z + u.vz * 1.8)); if (u.mode === 'fight' && you.low && you.form !== 'jet' && d < 170 && u.pull < 0 && !inv.disc.some((q) => q.mode === 'lift')) { u.pull = 4; if (inv.pay(3)) { u.mode = 'lift'; u.T = 0; u.miss = 0; } }
+  }
+  let x = u.X, y = (u.floor ?? u.Y - 50) + 34 + Math.sin(u.ph + u.spin * .4) * 3, z = u.Z, top = 24, acc = 20, beam = 0;
+  if (u.mode === 'fight') {
+    if (you.low) { x = you.x + Math.cos(u.a + u.ph) * 74; z = you.z + Math.sin(u.a + u.ph) * 74; y = Math.max((u.floor ?? 0) + 14, you.y + 30 + Math.sin(u.ph + u.a * 2) * 9); top = 34; acc = 26; }
+    else { const s = Math.hypot(you.vx, you.vy, you.vz) || 1, k = -95 - (u.ph % 1) * 60, w = Math.sin(u.a * 2 + u.ph) * 70; x = you.x + you.vx / s * k - you.vz / s * w + you.vx * .5; z = you.z + you.vz / s * k + you.vx / s * w + you.vz * .5; y = Math.max((u.floor ?? 0) + 20, you.y + 14 + Math.cos(u.a * 3 + u.ph) * 26 + you.vy * .4); top = 235; acc = 130; }
+    if (u.gun < 0 && !you.gone) { if (u.shots > 0) { u.shots--; u.gun = u.shots ? .17 : 2 + R() * 1.8; bolt(inv, u, e); } else { u.gun = .4 + R() * .5; if (e < (you.low ? 260 : 620) && inv.pay(2)) { if (inv.sees(u.X, u.Y - 1, u.Z)) { u.shots = 3; u.gun = .05; } else inv.pot += 2; } } }
+  } else if (u.mode === 'take') {
+    const c = u.hold || u.who, gx = u.hold ? u.foot[0] : c.X, gz = u.hold ? u.foot[1] : c.Z, gy = u.hold ? u.foot[2] : c.Y; x = gx; z = gz; y = Math.max(gy + 25, (u.floor ?? 0) + 11); const l = Math.hypot(gx - u.X, gz - u.Z);
+    if (!u.hold && l < 40) beam = clamp(1.6 - l / 18, 0, 1); if (!u.hold && l < 2.6 && u.beam > .75) { u.hold = inv.grab(c); u.foot = [c.X, c.Z, c.Y]; inv.life.panic(c.X, c.Z, 45); }
+    if (u.hold) { beam = 1; const p = u.hold, k = Math.min(1, dt * 2.5); p.up = Math.min(9, (p.up || 0) + dt * 6); p.y += p.up * dt; p.x += (u.X + Math.cos(u.spin) * 1.1 - p.x) * k; p.z += (u.Z + Math.sin(u.spin) * 1.1 - p.z) * k; p.a[1] += dt * 3; p.a[0] = Math.sin(u.spin * 2) * .4; if (R() < dt * 14) inv.fx.emit(A.set(p.x + (R() - .5) * 2, p.y, p.z + (R() - .5) * 2), B.set(0, 5, 0), { l: .6, s0: .22, s1: .04, c: [.8, 2.4, .5], a: 1, k: K.glow, drag: 0 }); if (p.y > u.Y - 2.6) { inv.gulp(p); u.hold = null; u.who = null; u.wait = 1.5 + R() * 3; u.mode = 'roam'; u.to = null; } }
+  } else if (u.mode === 'lift') { // the beam pulls the mech or the car off the ground
+    u.T += dt; x = you.x + you.vx * .4; z = you.z + you.vz * .4; y = Math.max(inv.ground(you.x, you.z, you.y) + 25, (u.floor ?? 0) + 11); top = 31; acc = 34; const on = d < 5.5 && dy < -4; beam = clamp(1.7 - d / 14, 0, 1); u.miss = on ? 0 : (u.miss || 0) + dt; if (on && u.beam > .6 && !you.gone) { u.held = (u.held || 0) + dt; inv.pull(u, dt); } if (you.gone || !you.low && you.form === 'jet' || u.T > 7 || u.miss > 3 || u.held > 2.6) { u.mode = 'fight'; u.pull = 9 + R() * 6; u.held = 0; }
+  } else if (u.to) { x = u.to[0]; z = u.to[1]; }
+  if (home > 3400) { x = b.X; z = b.Z; top = 200; acc = 90; }
+  const wx = x - u.X, wy = y - u.Y, wz = z - u.Z, l = Math.hypot(wx, wy, wz) || 1, v = Math.min(top, l * (top > 100 ? 1.8 : 1.1)), hold = u.hold ? .25 : 1; let ax = wx / l * v * hold - u.vx, ay = wy / l * v - u.vy, az = wz / l * v * hold - u.vz; const m = Math.hypot(ax, ay, az), k = Math.min(1, acc * dt / (m || 1)); ax *= k; ay *= k; az *= k; u.vx += ax; u.vy += ay; u.vz += az;
+  u.X += u.vx * dt; u.Y += u.vy * dt; u.Z += u.vz * dt; if (u.floor && u.Y < u.floor + 7) { u.Y += Math.min(u.floor + 7 - u.Y, 30 * dt); u.vy = Math.max(u.vy, 4); } inv.w.buildingAt(u.X, u.Z, 6, (i, t, nx, nz, q, y1) => { if (u.Y > y1 + 2) return; u.X += nx * Math.min(q, 20 * dt); u.Z += nz * Math.min(q, 20 * dt); u.vy = Math.max(u.vy, 12); });
+  for (const q of inv.disc) if (q !== u && !q.dead) { const ex = u.X - q.X, ey = u.Y - q.Y, ez = u.Z - q.Z, m = Math.hypot(ex, ey, ez) || 1; if (m < 21) { const s = (21 - m) * 1.4 * dt; u.X += ex / m * s; u.Y += ey / m * s; u.Z += ez / m * s; } }
+  const t = Math.min(1, dt * 4), g = 1 / Math.max(dt, .004); u.tx += (clamp(az * g * .012 + u.vz * .004, -.42, .42) - u.tx) * t; u.tz += (clamp(-ax * g * .012 - u.vx * .004, -.42, .42) - u.tz) * t; u.spin += dt * (.8 + u.beam); u.beam += (beam - u.beam) * Math.min(1, dt * 5); if (u.beam > .4) inv.sound.alien('beam', inv.far(u)); return true;
+}
+const this_free = (u) => { if (u.who && !u.hold) { u.who.taken = null; u.who = null; } };
+function bolt(inv, u, e) { // aimed at where you are going to be, a little off
+  const you = inv.you, v = you.low ? 105 : 330 + Math.hypot(you.vx, you.vy, you.vz) * .5, T = e / v, o = you.low ? 1.1 + e * .012 : 3 + e * .012, x = you.x + you.vx * T * .9 + (R() - .5) * o, y = you.y + you.vy * T * .9 + (R() - .5) * o * .6, z = you.z + you.vz * T * .9 + (R() - .5) * o, dx = x - u.X, dy = y - u.Y, dz = z - u.Z, l = Math.hypot(dx, dy, dz) || 1; A.set(u.X + dx / l * 8, u.Y + dy / l * 3 - .6, u.Z + dz / l * 8);
+  inv.fire({ k: 'bolt', x: A.x, y: A.y, z: A.z, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, g: 0, l: 4, dmg: 5, r: .55 }); inv.fx.emit(A, Z0, { l: .08, s0: 2.6, s1: 1, c: [2.8, .6, 1.8], a: 1, k: K.glow, drag: 0 }); inv.sound.alien('bolt', inv.far(u));
+}
+export function die(inv, u) { u.t = 0; u.sx = (R() - .5) * 3; u.sz = (R() - .5) * 3; u.vx *= .7; u.vz *= .7; u.vy = Math.max(-4, u.vy) + 3; u.beam = 0; if (u.hold) { inv.drop(u.hold); u.hold = null; } else this_free(u); inv.fx.boom(A.set(u.X, u.Y, u.Z), 5, u.Y - 20, { air: true }); inv.sound.boom(inv.far(u), 8); inv.sound.alien('fall', inv.far(u)); inv.arms.wreck.debris(A, 7, 12, [.14, .12, .2], .5); }
+function fall(inv, u, dt) { // spins down in smoke and blows up where it hits
+  u.t += dt; u.vy -= 15 * dt; u.X += u.vx * dt; u.Y += u.vy * dt; u.Z += u.vz * dt; u.spin += dt * 9; u.tx += u.sx * dt * .5; u.tz += u.sz * dt * .5; if (R() < dt * 45) inv.fx.emit(A.set(u.X + (R() - .5) * 4, u.Y, u.Z + (R() - .5) * 4), B.set(0, 2, 0), { l: 1 + R(), s0: 1.6, s1: 5, c: [.17, .15, .17], a: .92, k: R() < .6 ? K.fire : K.puff, drag: 1 });
+  const g = inv.top(u.X, u.Z); if (u.Y > g + 1.5 && u.t < 12) return true; const p = A.set(u.X, g + 1.2, u.Z).clone(); inv.arms.blast(p, 9, 80, { vis: 1 }); inv.goo(p.x, p.y, p.z, 1.6); inv.arms.wreck.debris(p, 12, 13, [.14, .12, .2], .6); inv.arms.wreck.smokeAt(p.x, p.y, p.z, 2, 9, true); return false;
+}
+export function draw(inv, u) { inv.herd.disc.add(inv.tip(u.X, u.Y, u.Z, u.spin, u.tx, u.tz), u.flash, u.ph, 0, 0); if (u.beam > .02) { const g = u.hold ? u.foot[2] : inv.ground(u.X, u.Z, u.Y - 10), h = Math.max(4, u.Y - 1.7 - g + .3); inv.cones.add(u.X, u.Y - 1.7, u.Z, h, 1.5, 4.6, u.beam); } }
