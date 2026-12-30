@@ -84,7 +84,7 @@ export class Player {
     if (P.y < gy - .02 && V.y < 14) P.y = Math.max(P.y, Math.min(gy, P.y + 3));
   }
   ground(paved, y) { // what the tyres stand on
-    const g = this.under; if (paved) { const dirt = this.surf.road?.kind === 8; g.grip = dirt ? .8 : 1; g.soft = dirt ? .3 : 0; } else { const snow = y > U.uSnow.value; g.grip = snow ? .48 : .68; g.soft = snow ? .5 : .9; } return g;
+    const g = this.under; g.sport = this.rides?.hull ? 0 : 1; if (paved) { const dirt = this.surf.road?.kind === 8; g.grip = dirt ? .8 : 1; g.soft = dirt ? .3 : 0; } else { const snow = y > U.uSnow.value; g.grip = snow ? .48 : .68; g.soft = snow ? .5 : .9; } return g;
   }
   bumpers() { // the nose and the tail meet walls on their own, so a knock from the side turns the car. Returns the roof it stands on, if any
     const P = this.pos; let top = -1e9; for (const o of [1.35, -1.35]) this.w.buildingAt(P.x - Math.sin(this.yaw) * o, P.z - Math.cos(this.yaw) * o, 1, (i, t, nx, nz, d, y1, y0) => {
@@ -104,8 +104,8 @@ export class Player {
   }
   set box(b) { this.pos.x = b.x; this.pos.z = b.z; this.vel.x = b.vx; this.vel.z = b.vz; if (this.form === 'car') this.drive.r = clamp(b.r, -5, 5); }
   body(dt) { // the body rocks on its springs, the wheels stay on the road
-    const r = this.ride, D = this.drive, on = this.form === 'car' && this.grounded, h = Math.min(dt, .034), go = (p, v, want, w, z) => { r[v] += ((want - r[p]) * w * w - 2 * z * w * r[v]) * h; r[p] += r[v] * h; };
-    go('p', 'vp', on ? clamp(D.ax * .0052, -.075, .06) : clamp(-this.vel.y * .006, -.12, .10) * (this.form === 'car' ? 1 : 0), 8.5, .34); go('l', 'vl', on ? clamp(D.ay * .0064, -.10, .10) : 0, 8, .36); go('y', 'vy', on ? 0 : .05, 13, .30); r.y = clamp(r.y, -.13, .09); r.p = clamp(r.p, -.14, .12); r.l = clamp(r.l, -.14, .14);
+    const r = this.ride, D = this.drive, on = this.form === 'car' && this.grounded, X = this.rides?.hull ? 0 : 1, h = Math.min(dt, .034), go = (p, v, want, w, z) => { r[v] += ((want - r[p]) * w * w - 2 * z * w * r[v]) * h; r[p] += r[v] * h; };
+    go('p', 'vp', on ? clamp(D.ax * (.0052 - .0009 * X), -.075, .06) : clamp(-this.vel.y * .006, -.12, .10) * (this.form === 'car' ? 1 : 0), 8.5 + 1.5 * X, .34 + .05 * X); go('l', 'vl', on ? clamp(D.ay * (.0064 - .0021 * X), -.10, .10) : 0, 8 + 2 * X, .36 + .06 * X); go('y', 'vy', on ? 0 : .05, 13, .30); r.y = clamp(r.y, -.13, .09); r.p = clamp(r.p, -.14, .12); r.l = clamp(r.l, -.14, .14);
   }
   // ---- walking -------------------------------------------------------------
   mech(dt, k) {
