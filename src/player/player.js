@@ -5,6 +5,7 @@ import { paintU } from './build.js';
 import { WORLD_W, WORLD_D, TUNNEL } from '../world/format.js';
 import { U } from '../world/materials.js';
 import { Drive } from './drive.js';
+import { Person, lens } from '../foot/person.js';
 const V3 = THREE.Vector3, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t) => t * t * (3 - 2 * t);
 const back = (t) => { const c = 1.4; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 export const AIM = { car: 0, mech: 0, jet: .2 }; // how far above the middle the target sits, 1 is the top edge of the screen
@@ -19,7 +20,7 @@ export class Player {
     this.pos = new V3(); this.vel = new V3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.form = 'car'; this.prev = null; this.tf = 1; this.spin = this.spinR = 0; this.steer = 0; this.throttle = 0; this.phase = 0; this.grounded = true; this.up = new V3(0, 1, 0); this.surf = {}; this.squash = 0; this.air = 0; this.hover = 1; this.boost = 0; this.rideY = 0; this.odo = 0; this.stride = 0;
     this.drive = new Drive(); this.pedals = { gas: 0, brake: 0, hand: false, steer: 0, boost: 0 }; this.under = { grip: 1, soft: 0, gx: 0, gy: 0 }; this.ride = { p: 0, vp: 0, l: 0, vl: 0, y: 0, vy: 0 }; this.bx = {}; this.rub = 0;
     this.cam = { yaw: 0, pitch: -.12, dist: 1, idle: 9, mode: 0, y: 0, pos: new V3(), look: new V3(), shake: 0, fov: 50, first: true };
-    this.spot = new THREE.SpotLight('#ffe6bd', 0, 120, .52, .6, 1.1); engine.scene.add(this.spot, this.spot.target);
+    this.person = new Person(this, engine); this.spot = new THREE.SpotLight('#ffe6bd', 0, 120, .52, .6, 1.1); engine.scene.add(this.spot, this.spot.target);
     for (const k of FORMS) for (const p of this.f[k].parts) { p.userData.r = [Math.random() - .5, Math.random() - .5, Math.random() - .5]; }
   }
   get speed() { return this.vel.length(); }
@@ -39,15 +40,20 @@ export class Player {
     const used = new Set(), a2b = na.map((v) => { let q = 0, d = 1e9; nb.forEach((u, i) => { const e = u.distanceTo(v) + (used.has(i) ? .8 : 0); if (e < d) { d = e; q = i; } }); used.add(q); return q; }), b2a = nb.map((v) => { let q = 0, d = 1e9; na.forEach((u, i) => { const e = u.distanceTo(v); if (e < d) { d = e; q = i; } }); return q; });
     return { a, b, a2b, b2a };
   }
-  hide() { for (const f of FORMS) this.f[f].root.visible = false; }
+  hide() { for (const f of FORMS) this.f[f].root.visible = false; this.person.view.visible = this.person.f.root.visible = false; this.rides?.hide(); }
+  get wetK() { return this.person.wet > .5; }
+  blend() { const c = this.cam; c.mix = 1; (c.from ||= new V3()).copy(this.e.abs); (c.fq ||= new THREE.Quaternion()).copy(this.e.cam.quaternion); c.first = true; } // the picture glides to its next place
+  glide(dt) { const c = this.cam; if (!(c.mix > 0)) return; c.mix = Math.max(0, c.mix - dt / .38); const k = smooth(c.mix), E = this.e; E.abs.lerp(c.from, k); E.cam.quaternion.slerp(c.fq, k); }
+  fall() { this.person.f.root.visible = true; this.person.die(); }
   update(dt, k) { // k: input state
-    if (this.pending) return; if (this.gone) { this.dt = dt; this.camera(dt, k); this.hide(); return; } // blown up, waiting for a new body
+    if (this.pending) return; if (this.gone) { this.dt = dt; if (this.form === 'foot') { this.person.dying(dt); this.person.camera(dt, k); this.rides.step(dt); return; } this.camera(dt, k); this.hide(); this.rides.step(dt); return; } // blown up, waiting for a new body
     this.dt = dt; if (this.tf < 1) this.tf = Math.min(1, this.tf + dt / .95);
+    if (this.form === 'foot') { this.boost = 0; this.jetting = false; const n = clamp(Math.ceil(this.speed * dt / .6), 1, 6); for (let i = 0; i < n; i++) this.person.step(dt / n, k); this.pos.x = clamp(this.pos.x, 80, WORLD_W - 80); this.pos.z = clamp(this.pos.z, 80, WORLD_D - 80); for (const f of FORMS) this.f[f].root.visible = false; paintU.uBrake.value = 0; paintU.uJet.value = damp(paintU.uJet.value, 0, 8, dt); this.person.pose(dt); this.person.camera(dt, k); this.glide(dt); this.rides.step(dt); return; }
     this.boost = damp(this.boost, k.boost && this.speed > 8 ? 1 : 0, 4, dt); this.airborne = this.air > .12;
     const c = this.pedals; c.gas = k.gas; c.brake = k.stop; c.hand = k.brake; c.steer = k.x; c.boost = k.gas > .1 ? this.boost : 0; this.rub = 0;
     const n = this.form === 'jet' ? clamp(Math.ceil(this.speed * dt / 14), 1, 5) : clamp(Math.ceil(this.speed * dt / 1.2), 1, 6); for (let i = 0; i < n; i++) this[this.form](dt / n, k);
     this.pos.x = clamp(this.pos.x, 80, WORLD_W - 80); this.pos.z = clamp(this.pos.z, 80, WORLD_D - 80); this.odo += this.speed * dt;
-    if (this.form === 'car') this.fx.tyres(this, dt); this.body(dt); this.animate(dt, k); this.camera(dt, k);
+    if (this.form === 'car') this.fx.tyres(this, dt); this.body(dt); this.animate(dt, k); this.camera(dt, k); this.glide(dt); this.rides.draw(); this.rides.step(dt);
   }
   tunnelWalls() { // keep bodies inside the tube
     const r = this.surf.road; if (r && r.flags & TUNNEL) this.tun = r; else if (this.tun) { const t = this.tun; if (this.pos.y < this.w.heightAt(this.pos.x, this.pos.z) - 4) { const q = this.w.roadAt(this.pos.x, this.pos.z, this.pos.y + 1, 12); if (q) { const dx = this.pos.x - q.cx, dz = this.pos.z - q.cz, l = Math.hypot(dx, dz) || 1, m = q.hw - 1; this.pos.x = q.cx + dx / l * m; this.pos.z = q.cz + dz / l * m; const vn = (this.vel.x * dx + this.vel.z * dz) / l; if (vn > 0) { this.vel.x -= dx / l * vn * 1.2; this.vel.z -= dz / l * vn * 1.2; } this.surf.road = q; this.surf.y = q.y; if (vn > 3) { this.cam.shake = .3; this.fx.sparks(this.pos, 8); } } else this.pos.y = this.w.heightAt(this.pos.x, this.pos.z) + .5; } else this.tun = null; }
@@ -93,7 +99,7 @@ export class Player {
     V.x += nx * j + tx * jt; V.z += nz * j + tz * jt; D.r = clamp(D.r + (c * j + q * jt) / I, -5, 5); return -vn;
   }
   get box() { // the outline that bumps into traffic, see life/crash.js
-    const b = this.bx, car = this.form === 'car', V = this.vel; b.x = this.pos.x; b.z = this.pos.z; b.fx = -Math.sin(this.yaw); b.fz = -Math.cos(this.yaw); b.vx = V.x; b.vz = V.z; b.r = car ? this.drive.r : 0; b.hl = car ? 2.36 : 1.3; b.hw = car ? .94 : 1.3; b.m = car ? 1.8 : 9; b.I = car ? 3.8 : 1e6; return b;
+    const b = this.bx, car = this.form === 'car', V = this.vel; b.x = this.pos.x; b.z = this.pos.z; b.fx = -Math.sin(this.yaw); b.fz = -Math.cos(this.yaw); b.vx = V.x; b.vz = V.z; b.r = car ? this.drive.r : 0; b.hl = car ? 2.36 : 1.3; b.hw = car ? .94 : 1.3; b.m = car ? 1.8 : 9; b.I = car ? 3.8 : 1e6; const h = this.rides?.hull; if (this.form === 'foot') { b.hl = b.hw = .36; b.m = .09; } else if (h) { b.hl = h.len / 2; b.hw = h.wide; b.m = h.mass; b.I = h.mass * (h.len ** 2 + 4 * h.wide ** 2) / 12; } return b;
   }
   set box(b) { this.pos.x = b.x; this.pos.z = b.z; this.vel.x = b.vx; this.vel.z = b.vz; if (this.form === 'car') this.drive.r = clamp(b.r, -5, 5); }
   body(dt) { // the body rocks on its springs, the wheels stay on the road
@@ -163,7 +169,7 @@ export class Player {
     c.dist = clamp(c.dist * (1 + k.wheel * .0009), .55, 2.6); const hi = c.mode === 1;
     let vyaw = this.yaw; if (f === 'car' && sp > 2 && this.vf > 0) { const s = wrap(Math.atan2(-this.vel.x, -this.vel.z) - vyaw), a = Math.abs(s), e = smooth(clamp((sp - 2) / 6, 0, 1)) * smooth(clamp((2.3 - a) / 1, 0, 1)); vyaw += s * .62 * e; } // in a slide the camera looks between the nose and the way it is going, so the car shows its flank
     if (f !== 'mech' && c.idle > (f === 'jet' ? .5 : 1.1) && (sp > 2 || f === 'jet')) { c.yaw += wrap(vyaw - c.yaw) * (1 - Math.exp(-(f === 'jet' ? 3.2 : 4.4) * dt)); const dr = f === 'jet' && this.aim.w === 'bomb' ? this.aim.drop : null, up = Math.atan(AIM[f] * Math.tan(this.e.cam.fov * Math.PI / 360)); c.pitch = damp(c.pitch, dr ? clamp(Math.atan2(dr.y - c.pos.y, Math.hypot(dr.x - c.pos.x, dr.z - c.pos.z)) - up, -1.2, .1) : f === 'jet' ? this.pitch * .85 - .07 - up : -.10 + clamp(Math.asin(clamp(this.vel.y / Math.max(sp, 6), -1, 1)), -.3, .3) * .7, 1.8, dt); }
-    const D = { car: 7.6, mech: 15.5, jet: 19 }[f] * c.dist * (1 + clamp(sp / 400, 0, .35)) * (f === 'mech' ? 1 - .42 * zk : 1) + (f === 'car' ? clamp(this.drive.ax * .06, -.5, .6) + this.boost * .7 : 0), H = { car: 1.55, mech: 5.5, jet: .9 }[f]; c.low = damp(c.low || 0, f === 'jet' ? .2 / Math.min(1, c.dist) ** .7 + .16 * zk : 0, 3.2, dt); c.d = damp(c.d || D, D, 3.2, dt); c.h = damp(c.h || H, H, 3.2, dt);
+    const hull = this.rides?.hull, big = hull ? Math.max(1, hull.len / 5.2) : 1, D = { car: 7.6 * big, mech: 15.5, jet: 19 }[f] * c.dist * (1 + clamp(sp / 400, 0, .35)) * (f === 'mech' ? 1 - .42 * zk : 1) + (f === 'car' ? clamp(this.drive.ax * .06, -.5, .6) + this.boost * .7 : 0), H = { car: hull ? Math.max(1.55, hull.h * .85) : 1.55, mech: 5.5, jet: .9 }[f]; c.low = damp(c.low || 0, f === 'jet' ? .2 / Math.min(1, c.dist) ** .7 + .16 * zk : 0, 3.2, dt); c.d = damp(c.d || D, D, 3.2, dt); c.h = damp(c.h || H, H, 3.2, dt);
     const L = _a.set(this.pos.x, this.pos.y + c.h, this.pos.z); let yaw = c.yaw, pt = c.pitch, d = c.d; if (f === 'car' && k.back) { yaw += Math.PI; pt = -.12; } // a look over the shoulder
     let side = f === 'mech' && !hi ? 2.9 - .5 * zk : f === 'car' && !hi && !k.back ? clamp(this.drive.r * .5, -.9, .9) : 0; if (f === 'mech' && side) for (let i = 0; i < 3; i++) { let bad = false; this.w.buildingAt(L.x + Math.cos(yaw) * side, L.z - Math.sin(yaw) * side, .8, (n, t, nx, nz, d, y1, y0) => { if (L.y < y1 + .5 && L.y > y0) bad = true; }); if (!bad) break; side = i > 1 ? 0 : side * .55; }
     c.side = damp(c.side || 0, side, f === 'car' ? 3 : side < (c.side || 0) ? 12 : 4, dt); L.x += Math.cos(yaw) * c.side; L.z -= Math.sin(yaw) * c.side; // the mech stands left of the middle so the cross stays clear
@@ -176,10 +182,14 @@ export class Player {
     if (c.first) { c.pos.copy(T); c.look.copy(L); c.first = false; } c.pos.x = T.x; c.pos.z = T.z; c.pos.y = Math.abs(T.y - c.pos.y) > 60 ? T.y : damp(c.pos.y, T.y, 14 + 900 * c.low, dt); c.look.set(L.x, damp(c.look.y, L.y, 18 + 900 * c.low, dt), L.z); if (Math.abs(c.look.y - L.y) > 3) c.look.y = L.y + Math.sign(c.look.y - L.y) * 3;
     c.shake = damp(c.shake, 0, 5.5, dt); const t = performance.now() * .001, sh = c.shake * .35 + this.boost * (f === 'mech' ? .01 : .035) * clamp(sp / 80, 0, 1); const E = this.e; E.abs.copy(c.pos).add(_b.set(Math.sin(t * 47) * sh, Math.cos(t * 53) * sh, Math.sin(t * 41) * sh));
     const cam = E.cam; cam.position.copy(E.abs); cam.up.set(0, 1, 0); const lk = _c.copy(c.look); if (f === 'mech' && !hi && !tun) lk.set(E.abs.x - Math.sin(yaw) * Math.cos(pt), E.abs.y + Math.sin(pt), E.abs.z - Math.cos(yaw) * Math.cos(pt)); else lk.y += f === 'car' ? .25 : .5; _m.lookAt(E.abs, lk, cam.up); cam.quaternion.setFromRotationMatrix(_m); if (f === 'jet') cam.rotateZ(this.roll * .22 * (1 - this.hover)); else if (f === 'car') cam.rotateZ(-this.ride.l * .22);
-    const q = clamp(sp / { car: 85, mech: 40, jet: 500 }[f], 0, 1), fov = { car: 51, mech: 50, jet: 54 }[f] + (f === 'car' ? q ** .75 * 15 : q * 12) + this.boost * 7; c.fov = damp(c.fov, hi ? 36 : fov * (1 - (f === 'jet' ? .5 : .36) * zk), 3 + 7 * (this.aim.zoom || zk > .05 ? 1 : 0), dt); if (Math.abs(cam.fov - c.fov) > .02) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
+    const q = clamp(sp / { car: 85, mech: 40, jet: 500 }[f], 0, 1), fov = { car: 51, mech: 50, jet: 54 }[f] + (f === 'car' ? q ** .75 * 15 : q * 12) + this.boost * 7; c.fov = damp(c.fov, hi ? 36 : fov * (1 - (f === 'jet' ? .5 : .36) * zk), 3 + 7 * (this.aim.zoom || zk > .05 ? 1 : 0), dt); lens(cam, c.fov, .6); if (c.mode === 2 && this.tf >= 1) this.inside(cam, k, sh);
     this.inTunnel = tun;
   }
-  lights(night, sunK) { const F = this.forward(_a), o = this.w.origin, f = this.form, h = { car: .7, mech: 4.4, jet: 1.4 }[f], on = Math.max(night, this.inTunnel ? .8 : 0); this.spot.intensity = on * (f === 'jet' ? 50 : 34); this.spot.position.set(this.pos.x - o.x + F.x * 1.9, this.pos.y - o.y + h, this.pos.z - o.z + F.z * 1.9); this.spot.target.position.copy(this.spot.position).addScaledVector(F, 30); this.spot.target.position.y -= 3.2; this.spot.target.updateMatrixWorld(); paintU.uHead.value = on; paintU.uSunK.value = damp(paintU.uSunK.value, this.inTunnel ? 0 : sunK, 6, this.dt || .016); }
+  inside(cam, k, sh) { // through your own eyes: over the bonnet, out of the head of the mech, from the nose of the jet
+    const c = this.cam, f = this.form, E = this.e, h = this.rides?.hull, at = f === 'car' ? [0, h ? h.h * .80 : 1.16, h ? -h.len * .5 - .1 : -.62] : f === 'mech' ? [0, .30, -.75] : [0, 1.05, -5.2], r = (f === 'mech' ? this.f.mech.joints.head : f === 'jet' ? this.f.jet.root : this.f.car.root); r.updateWorldMatrix(true, false); E.abs.copy(_a.set(...at).applyMatrix4(r.matrixWorld)).add(this.w.origin); E.abs.x += Math.sin(performance.now() * .047) * sh * .3; E.abs.y += Math.cos(performance.now() * .053) * sh * .3; cam.position.copy(E.abs);
+    if (f === 'jet') { const s = clamp(c.idle < 1.2 ? 1 : 0, 0, 1); this.lk = damp(this.lk || 0, s, 5, this.dt); _q.setFromEuler(_e.set(c.pitch, c.yaw, 0, 'YXZ')); cam.quaternion.setFromEuler(_e.set(this.pitch - Math.atan(AIM.jet * Math.tan(cam.fov * Math.PI / 360)), this.yaw, this.roll, 'YXZ')).slerp(_q, smooth(this.lk)); } else { const back = f === 'car' && k.back; cam.quaternion.setFromEuler(_e.set(back ? -.05 : c.pitch + (f === 'car' ? .06 : 0), c.yaw + (back ? Math.PI : 0), 0, 'YXZ')); if (f === 'car') cam.rotateZ(clamp(this.up.x * -Math.cos(c.yaw) + this.up.z * Math.sin(c.yaw), -.6, .6) + this.ride.l); } lens(cam, c.fov + (f === 'mech' ? 8 : 6), .25);
+  }
+  lights(night, sunK) { const foot = this.form === 'foot', F = foot ? this.e.cam.getWorldDirection(_a) : this.forward(_a), o = this.w.origin, f = this.form, h = { car: .7, mech: 4.4, jet: 1.4, foot: 1.45 }[f], on = Math.max(night, this.inTunnel ? .8 : 0); this.spot.intensity = on * (f === 'jet' ? 50 : foot ? 20 : 34); const u = foot ? .5 : 1.9; this.spot.position.set(this.pos.x - o.x + F.x * u, this.pos.y - o.y + h, this.pos.z - o.z + F.z * u); this.spot.target.position.copy(this.spot.position).addScaledVector(F, 30); if (!foot) this.spot.target.position.y -= 3.2; this.spot.target.updateMatrixWorld(); paintU.uHead.value = on; paintU.uSunK.value = damp(paintU.uSunK.value, this.inTunnel ? 0 : sunK, 6, this.dt || .016); }
 }
 const _s = {};
 function _norm(v, s) { return new V3(v.x / s[0], v.y / s[1], v.z / s[2]); }

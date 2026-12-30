@@ -33,9 +33,9 @@ export class Pad {
   focus(e) { if (!e) return; document.querySelector('.pf')?.classList.remove('pf'); e.classList.add('pf'); this.at = e; this.n = [...e.parentNode.children].indexOf(e); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest' }); if (e.classList.contains('go')) e.closest('.sheet').scrollTop = 0; }
   nav(s, dt) {
     if (!this.at?.isConnected || !this.at.closest('#' + s)) this.at = s === 'radio' && this.n >= 0 ? document.querySelectorAll('#radio .st')[this.n] : this.first(s); if (!this.at) return; if (!this.at.classList.contains('pf')) this.focus(this.at);
-    const steer = s === 'menu', d = this.is(B.UP) || steer && this.ly < -.6 ? 'u' : this.is(B.DOWN) || steer && this.ly > .6 ? 'd' : this.is(B.LEFT) || steer && this.lx < -.6 ? 'l' : this.is(B.RIGHT) || steer && this.lx > .6 ? 'r' : ''; let go = false;
+    const steer = s === 'menu' || s === 'kit', d = this.is(B.UP) || steer && this.ly < -.6 ? 'u' : this.is(B.DOWN) || steer && this.ly > .6 ? 'd' : this.is(B.LEFT) || steer && this.lx < -.6 ? 'l' : this.is(B.RIGHT) || steer && this.lx > .6 ? 'r' : ''; let go = false;
     if (d !== this.dir) { this.dir = d; this.rep = .38; go = !!d; } else if (d && (this.rep -= dt) < 0) { this.rep = .09; go = true; }
-    if (go && !this.adjust(d)) this.move(s, d); if (steer && this.ry) this.at.closest('.sheet').scrollTop += this.ry * 900 * dt;
+    if (go && !this.adjust(d)) this.move(s, d); if (steer && this.ry) (this.at.closest('.in') && s === 'kit' ? this.at.closest('.in') : this.at.closest('.sheet')).scrollTop += this.ry * 900 * dt;
     if (this.hit(B.A) && this.at.tagName === 'BUTTON') { this.at.click(); this.hold(); } else if (this.hit(B.A) && this.at.tagName === 'SELECT') this.adjust('r', true); else if (this.hit(B.A) && this.at.type === 'checkbox') this.at.click(); else if (this.hit(B.B)) this.h.close();
   }
   adjust(d, wrap) { const e = this.at; if (d !== 'l' && d !== 'r') return false; const k = d === 'r' ? 1 : -1;
@@ -50,8 +50,12 @@ export class Pad {
     if (this.hit(B.A)) { m.pick(this.to[0], this.to[1], this.near?.[2]); this.hold(); this.sheetZ = null; } else if (this.hit(B.B)) { this.h.close(); this.sheetZ = null; }
   }
   // ---- playing
+  walk(input, dt) { // on foot: the sticks move and look, a click on the left one starts to sprint
+    const k = dt * 60; if (this.lx || this.ly) { input.x = this.lx; input.y = -this.ly; } if (this.hit(B.LS)) this.run = true; if (this.ly > -.45) this.run = false; if (this.run) input.boost = true; const a = (v) => v * (.30 + .70 * v * v); input.mx += a(this.rx) * 24 * k; input.my += a(this.ry) * 15 * k; if (this.is(B.A)) input.up = true; if (this.is(B.B)) input.down = true; if (this.rt > .25) input.fire = true; if (this.lt > .25) input.aim = true; if (this.hit(B.X)) input.reload = true; if (this.hit(B.RB)) input.nade = input.pad = true;
+    if (this.is(B.LB)) { this.lbT = (this.lbT || 0) + dt; if (this.lbT > .45 && this.lbT - dt <= .45) return 'kit'; } else { if (this.lbT > 0 && this.lbT <= .45) input.swap = 1; this.lbT = 0; }
+  }
   read(input, form, dt) { // adds the controller on top of the keyboard
-    if (!this.active) return; const k = dt * 60, jet = form === 'jet', car = form === 'car'; if (this.lx) input.x = car ? curve(this.lx) : this.lx; if (car || jet) { if (this.rt || this.lt) input.y = this.rt - this.lt; input.gas = Math.max(input.gas, this.rt); input.stop = Math.max(input.stop, this.lt); } else if (this.ly) input.y = -this.ly;
+    if (!this.active) return; if (form === 'foot') return this.walk(input, dt); const k = dt * 60, jet = form === 'jet', car = form === 'car'; if (this.lx) input.x = car ? curve(this.lx) : this.lx; if (car || jet) { if (this.rt || this.lt) input.y = this.rt - this.lt; input.gas = Math.max(input.gas, this.rt); input.stop = Math.max(input.stop, this.lt); } else if (this.ly) input.y = -this.ly;
     if (jet && this.ly) input.p = curve(this.ly) * (this.invert ? -1 : 1); input.mx += curve(this.rx) * 17 * k; input.my += curve(this.ry) * 12 * k; if (this.is(B.A)) input.up = input.brake = true; if (car && this.is(B.RB)) input.brake = true; if (this.is(B.LB) || !car && this.is(B.LS)) input.boost = true; if (car && this.is(B.X)) input.back = true;
     if (!car && (this.is(B.RB) || !jet && this.rt > .3)) input.fire = true; if (!car && !jet && this.lt > .3) input.aim = true;
   }

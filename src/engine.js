@@ -22,7 +22,7 @@ export class Engine {
   rel(v, out = new THREE.Vector3()) { return out.copy(v).sub(this.world.origin); }
   recentre(p) { const o = this.world.origin; if (Math.hypot(p.x - o.x, p.z - o.z) > 1500 || Math.abs(p.y - o.y) > 1500) { this.world.setOrigin(Math.round(p.x / 1024) * 1024, Math.round(p.y / 512) * 512, Math.round(p.z / 1024) * 1024); return true; } return false; }
   render(focus, dt) { // focus: absolute position the shadows and grass follow
-    U.uTime.value += dt; const o = this.world.origin; this.cam.position.copy(this.abs).sub(o); this.cam.updateMatrixWorld();
+    U.uTime.value += dt; const o = this.world.origin; this.cam.position.copy(this.abs).sub(o); this.cam.updateMatrixWorld(); this.hold?.(this.cam);
     U.uCam.value.copy(this.abs); U.uFocus.value.copy(focus); treeUniforms.uCamR.value.copy(this.cam.position);
     this.sun.color.copy(S.key); this.sun.intensity = S.ki; this.hemi.color.copy(S.sky); this.hemi.groundColor.copy(S.gnd); this.hemi.intensity = S.ai * 2.05;
     const R = this.shadowR, sh = this.sun.shadow, f = this.rel(focus); const c = sh.camera; if (c.right !== R) { c.left = c.bottom = -R; c.right = c.top = R; c.near = 1; c.far = 1400; c.updateProjectionMatrix(); }
