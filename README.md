@@ -77,6 +77,14 @@ You have 100 health in every form. It comes back after five seconds without a hi
 
 The code is in `src/alien`: `towns.js` has the places and how hard each one is.
 
+Gangs roam everywhere else. Every minute or so a small group climbs out of the ground ahead of you, wanders from shop to shop and shoots at cars, people and you. Wiping out a gang gives you health back. The code is in `src/alien/gangs.js`.
+
+## Towns, people and animals
+
+- `src/town/town.js` and `shapes.js`: real shops, gas stations, bus stops, benches, campsites and viewpoints at their real locations. Names are plain painted signs, no logos. Gas pumps explode.
+- `src/town/acts.js` and `goods.js`: what people do there. They fill up the car, push shopping carts, sit in cafes, walk dogs, cycle, jog, sweep, wash windows, grill, picnic, throw frisbees, fish, camp and ride horses. When something scares them they drop everything and run.
+- `src/wild`: 121 kinds of animals, each with its own shape, gait and habits. `kinds.js` lists them with the zones they live in: forest, alpine, mountain meadow, prairie, water, ranch and town. In towns there are only town animals, such as raccoons, squirrels and pigeons.
+
 ## Guns
 
 Twelve guns in `src/foot/guns.js`, three pistols, five main guns and four special guns. Each one has its own sight, barrel, magazine, grip and color, saved in the browser. `src/foot/frame.js` holds where each gun sits on screen and how it moves, `src/foot/hands.js` closes the fingers around it.
@@ -131,6 +139,7 @@ python3 tools/08_ground.py ~/gis/lidar/ ~/gis/roof/ ~/gis/ground/
 
 - Elevation: USGS 3DEP through [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 - Roads, buildings, water, lifts, ski runs and places: [Overture Maps](https://overturemaps.org), including OpenStreetMap data
+- Shops, gas stations, benches, campsites and viewpoints: Overture Maps places and OpenStreetMap, packed by steps 13 and 14 into `public/world/places.bin.gz`
 - Roof shapes, building heights and single trees: laser surveys from the [USGS 3DEP lidar collection](https://registry.opendata.aws/usgs-lidar/)
 - Ground colors: [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/) satellite pictures from late summer 2023, simplified until they look painted
 - Forest and ground cover: ESA WorldCover 2021
