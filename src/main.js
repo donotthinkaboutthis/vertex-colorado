@@ -147,6 +147,7 @@ async function warm() {
     const part = all.slice(k, k + 90); for (const [o] of all) o.visible = false; for (const [o, , , n, m] of part) { o.visible = true; o.frustumCulled = false; if (n === 0) o.count = 1; if (m === 0) o.geometry.instanceCount = 1; } const t = R.getRenderTarget(); R.setRenderTarget(eng.post.m[3]); R.shadowMap.needsUpdate = true; R.render(eng.scene, eng.cam); R.setRenderTarget(t); for (const [o, v, f, n, m] of all) { o.visible = v; o.frustumCulled = f; if (n >= 0) o.count = n; if (m >= 0) o.geometry.instanceCount = m; } await new Promise((r) => setTimeout(r, 4));
   }
   for (const p of par) p.visible = false;
+  { const P = eng.post, t = R.getRenderTarget(); P.pass(P.ray1, P.q); P.ray2.uniforms.tC.value = P.q.texture; P.pass(P.ray2, P.m[5]); R.setRenderTarget(t); } // sun shafts, which are not drawn until the sun comes into view
   const fxs = []; eng.over.traverse((o) => { if (o.isMesh) { fxs.push([o, o.visible, o.frustumCulled, o.isInstancedMesh ? o.count : -1, o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : -1]); } }); for (const [o, , , n, m] of fxs) { o.visible = true; o.frustumCulled = false; if (n === 0) o.count = 1; if (m === 0) o.geometry.instanceCount = 1; } const t = R.getRenderTarget(); R.setRenderTarget(eng.post.m[3]); R.render(eng.over, eng.cam); R.setRenderTarget(t); for (const [o, v, f, n, m] of fxs) { o.visible = v; o.frustumCulled = f; if (n >= 0) o.count = n; if (m >= 0) o.geometry.instanceCount = m; }
 }
 
