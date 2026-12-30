@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { L, PARS } from '../render/light.js';
 // A tiny modelling kit: every part is a list of coloured flat faces.
 export class Part {
   static low = false; // while this is on, rounded shapes come out plain: for cars and people that are far away
@@ -65,13 +66,13 @@ export const PAINT = [1, 0, 1];
 export function heroMaterial() {
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: false, specular: 0x4a4440, shininess: 46 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, paintU);
+    Object.assign(s.uniforms, L, paintU);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vG; varying vec3 vWN; varying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=aGlow; vWN=normalize(mat3(modelMatrix)*normal); vWP=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vG; varying vec3 vWN; varying vec3 vWP; uniform vec3 uPaint,uSkyA,uSkyB; uniform float uHead,uBrake,uJet,uSunK;')
-      .replace('#include <color_fragment>', 'vec3 hc=vColor.rgb; float gloss=.10; if(hc.r>.99&&hc.g<.01&&hc.b>.99){ hc=uPaint; gloss=.16; } diffuseColor.rgb=hc;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n#define SOFT_AT vWP\n' + PARS + 'varying float vG; varying vec3 vWN; varying vec3 vWP; uniform vec3 uPaint,uSkyA,uSkyB; uniform float uHead,uBrake,uJet,uSunK;')
+      .replace('#include <color_fragment>', 'vec3 hc=vColor.rgb; float gloss=.10, coat=0.; if(hc.r>.99&&hc.g<.01&&hc.b>.99){ hc=uPaint; gloss=.16; coat=1.; } diffuseColor.rgb=hc;')
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=uSunK;'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      vec3 V=normalize(vWP-cameraPosition), RR=reflect(V,normalize(vWN)); float fr=pow(1.-max(dot(-V,normalize(vWN)),0.),3.); reflectedLight.indirectDiffuse+=mix(uSkyB,uSkyA,smoothstep(-.1,.6,RR.y))*smoothstep(-.25,.2,RR.y)*(gloss*.35+fr*gloss*1.5);
+      vec3 V=normalize(vWP-cameraPosition), RR=reflect(V,normalize(vWN)); float fr=pow(1.-max(dot(-V,normalize(vWN)),0.),3.); if(uHQ>.5){ float br=max(hc.r,max(hc.g,hc.b)), rg=coat>.5?.5:br<.04?2.6:3.4; reflectedLight.indirectDiffuse+=envAt(RR,rg)*(coat>.5?.045+.60*fr*fr:.030+.20*fr); } else reflectedLight.indirectDiffuse+=mix(uSkyB,uSkyA,smoothstep(-.1,.6,RR.y))*smoothstep(-.25,.2,RR.y)*(gloss*.35+fr*gloss*1.5);
       vec3 em=vec3(0.); if(vG>3.5) em=vec3(.25,1.6,2.0); else if(vG>2.5) em=mix(vec3(.02),vec3(1.5,.62,.25),uJet); else if(vG>1.5) em=vec3(1.3,.04,.02)*(.12+uBrake); else if(vG>.5) em=vec3(1.5,1.3,.95)*(.25+uHead*1.6); reflectedLight.indirectDiffuse+=em;`);
   };
   return m;

@@ -68,7 +68,7 @@ export class World {
     this.nodes.set(q.key, { key: q.key, lv, x, z, size, wx: x * size, wz: z * size, mesh: m, h: r.h, lo: r.lo, hi: r.hi, used: this.frame });
   }
   *tile(q, r) {
-    const { x, z } = q.msg, t = { key: q.key, x, z, wx: x * TILE, wz: z * TILE, meshes: [], lines: r.lines, bld: r.bld, gr: r.gr, gb: r.gb, cover: r.cover, signals: r.signals, lamps: r.roads.lamps, small: r.small, trees: [], chunks: new Map(), cells: new Map(), cellN: new Uint16Array(64), used: this.frame };
+    const { x, z } = q.msg, t = { key: q.key, x, z, wx: x * TILE, wz: z * TILE, meshes: [], lakes: r.lakes, lines: r.lines, bld: r.bld, gr: r.gr, gb: r.gb, cover: r.cover, signals: r.signals, lamps: r.roads.lamps, small: r.small, trees: [], chunks: new Map(), cells: new Map(), cellN: new Uint16Array(64), used: this.frame };
     for (const c of r.bld.cell) t.cellN[c]++; this.tiles.set(q.key, t); this.claim(t, r.pic); this.onTile?.(t); yield;
     const put = (d, mat, o, k) => { if (!d) return null; const m = this.add(this.mesh(d, mat, o), t.wx, t.wz, 0, 1, d.pos.length * 10); m.userData.r = k; t.meshes.push(m); return m; };
     t.roadMajor = r.roads.major; t.roadAll = r.roads.mesh?.idx.length || 0; t.road = put(r.roads.mesh, roadMat, 4, 'road'); yield; put(r.water, waterMat, 6, 'water'); if (r.big) { t.big = this.buildings(r.big, t, false); t.meshes.push(t.big); } yield;
@@ -149,6 +149,9 @@ export class World {
     this.pump();
   }
   kill(m) { if (!m) return; m.userData.dead = true; const g = m.geometry; if (g.index === this.index) g.index = null; if (g.isInstancedBufferGeometry) { g.index = null; for (const k of ['position', 'normal', 'aK']) delete g.attributes[k]; } this.dying.push(m); }
+  lake(p, dx, dz, far) { // the level of the lake that fills most of the view, or null
+    let best = null, bs = .02; for (const t of this.tiles.values()) for (const [y, , x0, z0, x1, z1] of t.lakes || []) { const X = Math.max(t.wx + x0, Math.min(t.wx + x1, p.x)) - p.x, Z = Math.max(t.wz + z0, Math.min(t.wz + z1, p.z)) - p.z, d = Math.hypot(X, Z), cx = t.wx + (x0 + x1) / 2 - p.x, cz = t.wz + (z0 + z1) / 2 - p.z, r = Math.hypot(x1 - x0, z1 - z0) / 2; if (d > far || p.y < y + .1 || p.y - y > 900 || (d > 5 && cx * dx + cz * dz < -r * .8)) continue; const s = Math.min(r, 900) / (d + 60 + (p.y - y)) + (y === this.lk ? .05 : 0); if (s > bs) { bs = s; best = y; } } this.lk = best; return best;
+  }
   dropTile(t) { for (const m of t.meshes) this.kill(m); for (const m of t.chunks.values()) this.kill(m); for (const [c, m] of t.cells) { this.kill(m); this.swap(t, c, 0); } for (const e of t.trees) this.kill(e.m); this.onDrop?.(t); this.tiles.delete(t.key); if (this.owns(t)) { const i = (t.x & 7) + (t.z & 7) * 8; this.owner.delete(i); for (const o of this.tiles.values()) if ((o.x & 7) + (o.z & 7) * 8 === i) this.claim(o); } }
   boxDist(x, z, s, c) { return Math.hypot(Math.max(x - c.x, 0, c.x - x - s), Math.max(z - c.z, 0, c.z - z - s)); }
   tileDist(x, z, c) { return this.boxDist(x * TILE, z * TILE, TILE, c); }
@@ -201,8 +204,11 @@ export class World {
     const seen = []; for (const [a, b] of AROUND) { const t = this.tileAt(x + a, z + b); if (!t || seen.includes(t)) continue; seen.push(t); const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gr.d, L = t.lines, p = L.pts; for (let c = t.gr.o[k0], e = t.gr.o[k0 + 1]; c < e; c += 2) { const i = D[c], k = D[c + 1]; if (L.kind[i] > 6) continue; if (k === L.off[i] && Math.abs(p[k * 3] - lx) + Math.abs(p[k * 3 + 2] - lz) < .4) cb(t, i, 1); if (k + 2 === L.off[i + 1] && Math.abs(p[k * 3 + 3] - lx) + Math.abs(p[k * 3 + 5] - lz) < .4) cb(t, i, -1); } }
   }
   // Ground for a body at height y: decks, tunnels, roads, then terrain
+  waterAt(x, z, g) { // the level of the lake here, or 0
+    const t = this.tileAt(x, z), L = t?.lakes; if (!L || !L.length) return 0; const a = x - t.wx, b = z - t.wz; let y = 0, s = 1e9; for (const q of L) { if (a < q[2] || a > q[4] || b < q[3] || b > q[5] || g > q[0] - .2 || g < q[0] - 9) continue; const k = (q[4] - q[2]) * (q[5] - q[3]); if (k < s) { s = k; y = q[0]; } } if (!y) return 0; if (this.coverAt(x, z) === C.water || this.coverAt(x + 10, z) === C.water || this.coverAt(x - 10, z) === C.water || this.coverAt(x, z + 10) === C.water || this.coverAt(x, z - 10) === C.water) return y; return 0;
+  }
   surface(x, z, y, out = {}) {
-    const g = this.heightAt(x, z), r = this.roadAt(x, z, y, 1.3), on = r && r.d <= r.hw; out.road = on ? r : null; out.terrain = g; out.y = g; if (!r) return out;
+    const g = this.heightAt(x, z), r = this.roadAt(x, z, y, 1.3), on = r && r.d <= r.hw; out.road = on ? r : null; out.terrain = g; out.y = g; out.water = 0; if (!on && !r) { const l = this.waterAt(x, z, g); if (l) { out.y = Math.max(g, l - .45); out.water = l; } return out; }
     if (r.flags & (BRIDGE | TUNNEL)) { if (on) out.y = r.flags & TUNNEL || r.y > g || y < g - 3 ? r.y : g; } else if (r.y >= g) out.y = on ? r.y : Math.max(g, r.y - (r.d - r.hw) * .6); else if (on && g - r.y < 3) out.y = Math.min(g, r.y + .12); // beside the road a short shoulder leads down to the ground
     return out;
   }

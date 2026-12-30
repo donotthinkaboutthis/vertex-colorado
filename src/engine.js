@@ -3,6 +3,8 @@ import { World } from './world/stream.js';
 import { U, treeUniforms } from './world/materials.js';
 import { Post } from './render/post.js';
 import { S, setTime } from './render/sky.js';
+import { bake } from './render/detail.js';
+import { Motes } from './render/motes.js';
 
 // Renderer, lights, floating origin and the frame pipeline.
 export class Engine {
@@ -13,11 +15,11 @@ export class Engine {
     this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .6, 260000); this.abs = new THREE.Vector3(); // absolute camera position
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .25; this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.hemi);
-    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.world.paint.r = this.renderer; this.scale = 1; this.setQuality(quality); this.shadowR = 130;
+    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.world.paint.r = this.renderer; bake(this.renderer); this.motes = new Motes(this); this.mask = { near: 0, id: '', m: null }; this.hide = []; this.lakes = null; this.lt = 0; this.scale = 1; this.setQuality(quality); this.shadowR = 130;
     addEventListener('resize', () => this.resize());
     canvas.addEventListener('webglcontextrestored', () => location.reload()); // the map only lives on the graphics card, so if the browser takes that away, start again
   }
-  setQuality(q) { this.quality = q; this.world.setQuality(q); const n = [1024, 2048, 2048][q]; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } this.maxPR = [.8, 1, 1.5][q]; this.resize(); }
+  setQuality(q) { this.quality = q; this.world.setQuality(q); this.post.hq = q > 0; const n = [1024, 2048, 2048][q]; if (this.sun.shadow.mapSize.x !== n) { this.sun.shadow.mapSize.set(n, n); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; } this.maxPR = [.8, 1, 1.5][q]; this.resize(); }
   resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.maxPR) * this.scale; this.renderer.setPixelRatio(1); this.renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.post.size(Math.round(w * pr), Math.round(h * pr), this.quality ? 4 : 0); }
   rel(v, out = new THREE.Vector3()) { return out.copy(v).sub(this.world.origin); }
   recentre(p) { const o = this.world.origin; if (Math.hypot(p.x - o.x, p.z - o.z) > 1500 || Math.abs(p.y - o.y) > 1500) { this.world.setOrigin(Math.round(p.x / 1024) * 1024, Math.round(p.y / 512) * 512, Math.round(p.z / 1024) * 1024); return true; } return false; }
@@ -29,7 +31,7 @@ export class Engine {
     const tx = 2 * R / sh.mapSize.x, L = S.light, r = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), up = new THREE.Vector3().crossVectors(L, r); // snap to texels so edges do not crawl
     const abs = focus, a = abs.dot(r), b = abs.dot(up); f.addScaledVector(r, Math.round(a / tx) * tx - a).addScaledVector(up, Math.round(b / tx) * tx - b);
     this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(L, 700); this.sun.target.updateMatrixWorld();
-    this.renderer.info.reset(); this.post.render(this.scene, this.cam, this.abs, this.over);
+    this.renderer.info.reset(); const e = this.cam.matrixWorld.elements; if ((this.lt -= dt) < 0) { this.lt = .3; this.lakes = this.quality ? this.world.lake(this.abs, -e[8], -e[10], 1500) : null; this.wet = []; for (const t of this.world.tiles.values()) for (const m of t.meshes) if (m.userData.r === 'water') this.wet.push(m); } this.post.render(this.scene, this.cam, this.abs, this.over, { dt, sun: this.sun, org: o, lake: this.lakes, hide: [...this.hide, ...(this.wet || [])], mask: this.mask });
   }
 }
 export { S, setTime, U };

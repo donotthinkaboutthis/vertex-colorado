@@ -8,8 +8,8 @@ const DK = hex('#3a3a40'), ST = hex('#9a9ca3'), CON = hex('#b9ada0'), GRN = hex(
 const V3 = THREE.Vector3;
 // Shared look for small objects. aGlow > 0 lights up after dark; PAINT takes the instance colour.
 export const bitMat = (extra = {}) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, ...(extra.mat || {}) }), {
-  key: 'bit' + (extra.key || ''), noCast: true, vPars: `attribute float aGlow; varying float vGl; ${extra.vPars || ''}`, vBody: `vGl=aGlow; ${extra.vBody || ''}`, fPars: 'varying float vGl; vec3 emi;', uniforms: extra.uniforms,
-  fColor: `vec3 bc=vColor.rgb; ${extra.fColor || ''} emi=vec3(0.); if(vGl>.5&&vGl<9.) emi=(vGl>3.5?vec3(1.6,.05,.03):vGl>2.5?vec3(.1,1.4,.4):vGl>1.5?vec3(1.5,1.35,1.05):vec3(1.7,1.15,.6))*(vGl>2.5&&vGl<3.5?1.:uNight*1.3+.04); diffuseColor.rgb=bc;`, fLight: 'reflectedLight.indirectDiffuse+=emi;',
+  key: 'bit' + (extra.key || ''), noCast: true, vPars: `attribute float aGlow; varying float vGl; ${extra.vPars || ''}`, vBody: `vGl=aGlow; ${extra.vBody || ''}`, fPars: 'varying float vGl; vec3 emi;', uniforms: extra.uniforms, fNormal: extra.fNormal,
+  fColor: `vec3 bc=vColor.rgb; gRough=.60; gSpec=.04; ${extra.fColor || ''} emi=vec3(0.); if(vGl>.5&&vGl<9.) emi=(vGl>3.5?vec3(1.6,.05,.03):vGl>2.5?vec3(.1,1.4,.4):vGl>1.5?vec3(1.5,1.35,1.05):vec3(1.7,1.15,.6))*(vGl>2.5&&vGl<3.5?1.:uNight*1.3+.04); diffuseColor.rgb=bc;`, fLight: 'reflectedLight.indirectDiffuse+=emi;',
 });
 const instanced = (part, mat, max, scene) => { const m = new THREE.InstancedMesh(part.geo(), mat, max); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new V3(), O = new V3(1, 1, 1), Y = new V3(0, 1, 0);
@@ -25,7 +25,7 @@ export class Props {
   }
   grass() {
     const g0 = tuftGeo(), n = 15000, a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = Math.random(); const g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k of ['position', 'normal']) g.setAttribute(k, g0.attributes[k]); g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-    this.gm = new THREE.Mesh(g, grassMat); this.gm.frustumCulled = false; this.gm.receiveShadow = true; this.gm.renderOrder = 4; this.e.scene.add(this.gm); this.gN = 64; this.gd = [0, 1].map(() => new Uint16Array(64 * 64 * 4)); const t = new THREE.DataTexture(this.gd[0], 64, 64, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uGrass.value = t; this.gt = t; this.gr = 64; this.gc = null; this.gm.visible = false;
+    this.gm = new THREE.Mesh(g, grassMat); this.gm.frustumCulled = false; this.gm.receiveShadow = true; this.gm.renderOrder = 4; this.e.scene.add(this.gm); this.e.hide.push(this.gm); this.gN = 64; this.gd = [0, 1].map(() => new Uint16Array(64 * 64 * 4)); const t = new THREE.DataTexture(this.gd[0], 64, 64, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uGrass.value = t; this.gt = t; this.gr = 64; this.gc = null; this.gm.visible = false;
   }
   updateGrass(p, agl) {
     const N = 64, w = this.w, hf = THREE.DataUtils.toHalfFloat; this.gm.visible = agl < 90 && !!this.gc; if (agl > 90) return;

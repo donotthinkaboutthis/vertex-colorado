@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { L, PARS, LIT } from '../render/light.js';
 import { Q as BQ, PAD } from './buildings.js'; // the packed units and the overhang of building meshes
 // Uniforms every world material shares.
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.5, .3, .5) }, uSnow: { value: 3650 }, uAutumn: { value: .5 }, uNight: { value: 0 },
   uOrg: { value: new THREE.Vector3() }, uHeight: { value: null }, uCast: { value: 1 }, uCam: { value: new THREE.Vector3() }, uSkyA: { value: new THREE.Color() }, uSkyB: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
   uFocus: { value: new THREE.Vector3() }, uGrass: { value: null }, uGrassO: { value: new THREE.Vector3() },
+  ...L, uMir: { value: null }, uMirP: { value: new THREE.Vector3(1, 1, -1e5) }, // light.js, and the mirror picture for lakes
   uFar: { value: null }, uGnd: { value: null }, uPav: { value: null }, uLay: { value: null }, // the painted ground, see paint.js
 };
 const NOISE = `
@@ -34,6 +36,15 @@ vec4 ground(vec2 q,float dist){
 const GROUND_V = GROUND + `
 vec3 ground(vec2 q){ vec2 t; float l; vec4 L; vec3 c=lin(textureLod(uFar,q/vec2(163840.,71680.),0.).rgb); if(layer(q,t,l,L)) c=mix(c,lin(textureLod(uGnd,vec3(((q-t*2048.)/8.+2.5)/260.,l),0.).rgb),L.z); return c; }`;
 
+// detail maps by world position. vR stays small because the origin moves with the player in steps that the maps divide evenly.
+const DET = `
+vec3 gN=vec3(0.); // slope the surface adds to its own normal, in world space
+void bump(vec3 d){ gN+=d; }
+vec3 vRr(){ return vW-uOrg; }
+// k: which map, s: size of a tile in metres, h: how deep. Returns roughness and height
+vec2 topMap(float k,float s,float h){ vec4 a=dt(vRr().xz/s,k); gN-=vec3(a.x,0.,a.y)*h; return a.zw; }
+vec2 sideMap(vec3 n,float k,float s,float h){ vec3 r=vRr(); bool x=abs(n.x)>abs(n.z); vec4 a=dt((x?r.zy:r.xy)/s,k); gN-=(x?vec3(0.,a.y,a.x):vec3(a.x,a.y,0.))*h; return a.zw; }
+`;
 export function patch(mat, o) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, o.uniforms || {});
@@ -46,11 +57,11 @@ export function patch(mat, o) {
  vW=(modelMatrix*vec4(transformed,1.)).xyz+uOrg;
 #endif
  vSun=${o.noCast ? '1.' : (o.castAt ? `sunVis(${o.castAt})` : 'sunVis(vW)')}; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}${NOISE}\nvarying float vSun; varying vec3 vW; ${o.fPars || ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define SOFT_AT (vW-uOrg)\n${COMMON}${NOISE}${PARS}\nvarying float vSun; varying vec3 vW; ${DET}${o.fPars || ''}`)
       .replace('#include <color_fragment>', o.fColor || '#include <color_fragment>')
-      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}`)
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'};`))
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${o.fLight || ''}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}\n if(uHQ>.5&&gN!=vec3(0.)) normal=normalize(normal+(viewMatrix*vec4(gN,0.)).xyz);`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'}; gSun=directLight.color;`))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIT}\n${o.fLight || ''}`)
       .replace('#include <emissivemap_fragment>', o.fEmissive || '');
   };
   mat.customProgramCacheKey = () => o.key;
@@ -71,6 +82,10 @@ export const terrainMat = patch(lambert({}), {
   float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.;
   float snow=smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14);
   tc=mix(tc,vec3(.86,.89,.97),snow);
+  if(uHQ>.5){ float f1=smoothstep(130.,25.,dist), f2=smoothstep(1500.,200.,dist); vec2 a=vec2(.93,.5); float gr=G.a, rk2=rk*(1.-snow);
+    if(rk2>.02){ vec2 r1=sideMap(normalize(vNw),2.,8.,1.05*rk2*f1), r2=sideMap(normalize(vNw),2.,64.,.85*rk2*f2); a=mix(a,vec2(r1.x,mix(.5,r1.y,f1)*.6+mix(.5,r2.y,f2)*.4),rk2); }
+    if(rk2<.98){ float w=1.-rk2; if(f1>0.){ float k=snow>.5?4.:gr>.5?0.:1.; vec2 t=topMap(k,k<.5?2.:4.,(k<.5?.42:k>3.?.34:.55)*w*f1); a=mix(a,mix(a,t,f1),w); } if(f2>0.){ vec2 t=topMap(snow>.5?4.:1.,64.,(gr>.5?.05:.30)*w*f2); a.y=mix(a.y,t.y,.35*w*f2); } }
+    tc*=mix(1.,.62+.76*a.y,.75*(1.-snow*.75)); gRough=mix(a.x,.62,snow*.4); gSpec=mix(.03,.045,snow); gThru=snow*.55; if(snow>.3&&dist<60.){ float g=h21(floor(vRr().xz*26.)+floor(vRr().y*9.)); vec3 vd=normalize(vW-uCam); gRough=mix(gRough,.16,step(.985,g)*step(.5,fract(g*77.+dot(vd,vec3(3.1,5.7,4.3))*4.))*smoothstep(60.,8.,dist)); } }
   diffuseColor.rgb=tc;`,
 });
 
@@ -101,6 +116,7 @@ export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor:
   else if(k<16.5) c=lin(vec3(.72,.67,.61))*grit;
   else if(k<17.5){ c=lin(vec3(.80,.74,.64)); if(vA.z>50.){ float l=smoothstep(.5,.35,abs(abs(u)-hw*0.-2.6)); glowT=l*step(.25,fract(v/9.)); } else { c*=vA.z<1.4?.55:1.; } glowT+=.16; }
   else c=lin(vec3(.62,.60,.58));
+  if(uHQ>.5&&dist<200.&&k<18.){ float f1=smoothstep(200.,30.,dist); bool soft2=k>7.5&&k<10.5, wet=k>10.5&&k<11.5||k>13.5&&k<14.5; if(!wet){ vec2 a=topMap(soft2?1.:k>14.5?3.:0.,k>14.5?4.:2.,(soft2?.6:.42)*f1); float pt=smoothstep(.35,.6,max(c.g,c.r)); c*=mix(1.,.66+.68*a.y,.7*f1*(1.-.6*pt)); gRough=mix(.92,mix(a.x,.62,pt),f1); gSpec=.04; } else { gRough=.18; gSpec=.03; } }
   diffuseColor.rgb=c;`,
   fLight: 'reflectedLight.indirectDiffuse+=lin(vec3(1.,.82,.55))*glowT*1.6; ', sunK: '(vB.x>16.5&&vB.x<17.5?0.:vSun)',
 });
@@ -156,6 +172,8 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
     if(ty==3){ float refl=.5+.5*vn(vec2(col*.37+fl*.21,fl*.33)+sd*40.); vec3 sk=mix(uSkyB,uSkyA,clamp(.25+reflect(view,normalize(vNw)).y*.9+refl*.35,0.,1.)); gl=mix(lin(vB.rgb/255.)*.55,sk*.75,.55+.25*refl); c*=.62; }
     else if(ty!=5&&!(ty==4&&r.w<4.&&rn>.62)){ float fz=pow(1.-abs(dot(view,normalize(vNw))),2.); vec3 sk=mix(uSkyB,uSkyA,.45); gl=mix(gl,sk*.8,.30+.35*fz); vec2 q=clamp((p-r.xy)/max(r.zw-r.xy,.1),-.2,1.2); gl*=.72+.42*q.y; float sl=smoothstep(.06,.0,abs(fract(q.x*.55-q.y*.42+rm)-.5)-.10); gl+=sk*.16*sl*near; gl*=1.-.42*near*smoothstep(.30,.0,r.w-p.y); if(rm<.42&&ty!=2) gl=mix(gl,lin(vec3(.93,.87,.74)),.55*near*smoothstep(.05,-.05,abs(q.x-.5)*-1.+.27+rm*.1)); }
     if(door&&ty==1){ vec3 dc=sd<.33?lin(vec3(.70,.22,.16)):sd<.66?lin(vec3(.16,.36,.42)):lin(vec3(.42,.27,.17)); float pn=bx(p,vec4(-.38,.25,.38,.95),w)+bx(p,vec4(-.38,1.2,.38,1.95),w); gl=dc*(1.-.22*pn); gl=mix(gl,vec3(.9,.7,.3),bx(p,vec4(.36,.98,.46,1.1),w)); }
+    if(uHQ>.5){ float gk=ty==5||door||(ty==4&&r.w<4.&&rn>.62)?0.:pane*(1.-blur); if(dist<170.){ float f1=smoothstep(170.,30.,dist); vec4 d=ty==6?dt(vec2(u/5.,h/5.2),5.):dt(vec2(u,h)/4.,3.); vec3 nw=normalize(vNw), tg=normalize(vec3(-nw.z,0.,nw.x)+1e-5); float wk=(1.-pane)*(1.-frame)*f1; gN-=(tg*d.x+vec3(0.,1.,0.)*d.y)*(ty==6?.55:.30)*wk; c*=mix(1.,.64+.72*d.w,(ty==6?.85:.55)*wk); gRough=mix(.92,d.z,wk); }
+      gRough=mix(gRough,ty==3?.05:.09,gk); gSpec=mix(gSpec,ty==3?.10:.07,gk); }
     c=mix(c,gl,pane); if(mx>0.&&!door){ float k=(r.z-r.x)/max(mx,1.), e=abs(fract((x-r.x)/k+.5)-.5)*k, m=smoothstep(.045+w.x,.045-w.x*.5,e); if(my>0.){ float j=(r.w-r.y)/(my+1.), e2=abs(fract((y-r.y)/j+.5)-.5)*j; m=max(m,smoothstep(.04+w.y,.04-w.y*.5,e2)); } c=mix(c,fr,m*pane*(1.-blur)*(ty==2||ty==8?.7:1.)); }
     c=mix(c,mix(lin(vB.rgb/255.)*(ty==3?.62:1.),gl,min(1.,area+(ty==3?.1:0.))),blur*.85);
     if(ty==2&&fl<.5&&front){ float sg=bx(vec2(u,h),vec4(.3,3.35,L-.3,3.95),w); vec3 ac=sd<.25?vec3(.55,.06,.035):sd<.5?vec3(.02,.17,.15):sd<.75?vec3(.72,.33,.045):vec3(.04,.10,.28); c=mix(c,ac,sg*.92); float tx=step(.42,h21(floor(vec2(u/.34,1.))+sd*31.))*bx(vec2(fract(u/.34)*.34,h),vec4(.05,3.52,.29,3.78),w)*smoothstep(L*.32,L*.28,abs(u-L*.5)); c=mix(c,vec3(.92,.88,.78),tx*sg*near); }
@@ -196,8 +214,8 @@ export const waterMat = patch(lambert({}), {
   vec3 c=mix(lin(vec3(.17,.47,.56)),lin(vec3(.31,.63,.68)),r*.7); float ice=smoothstep(2600.,2300.,uSnow)*step(2600.,vW.y); c=mix(c,vec3(.72,.82,.9),ice*(.7+.3*r));
   diffuseColor.rgb=mix(c,vec3(.93,.98,.95),sp*.8*(1.-ice));
   vec3 rs=mix(uSkyB,uSkyA,clamp(R.y*1.6,0.,1.)); float gl=pow(max(dot(R,normalize(uSunD)),0.),260.)*3.;`,
-  fPars: 'uniform vec3 uSunD;', uniforms: { uSunD: U.uSunDir },
-  fLight: 'reflectedLight.directDiffuse*=1.-fr*.8; reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*(1.-fr*.8)+rs*fr*.85+uSunCol*gl*vSun;',
+  fPars: 'uniform vec3 uSunD,uMirP; uniform sampler2D uMir;', uniforms: { uSunD: U.uSunDir },
+  fLight: 'gRough=1.; if(uMirP.z>-9e4&&abs(vW.y-uMirP.z)<1.2){ vec2 mu=gl_FragCoord.xy*uMirP.xy; mu.x=1.-mu.x; vec3 m=textureLod(uMir,clamp(mu+vec2(-N.x,N.z)*vec2(.10,.16)*smoothstep(1.,30.,dist),.002,.998),0.).rgb; rs=mix(rs,min(m,vec3(6.)),.96*(1.-ice*.8)); fr=mix(fr,1.,.10); } else if(uHQ>.5) rs=mix(rs,envAt(vec3(R.x,max(R.y,.02),R.z),1.),.8); reflectedLight.directDiffuse*=1.-fr*.8; reflectedLight.indirectDiffuse=reflectedLight.indirectDiffuse*(1.-fr*.8)+rs*fr*.85+uSunCol*gl*vSun;',
 });
 
 // ---- vegetation --------------------------------------------------------------
@@ -212,7 +230,7 @@ const TREE_F = (sp) => `
   else { vec3 fall=mix(lin(vec3(.86,.48,.18)),lin(vec3(.90,.68,.24)),fract(vTC.g*41.)); c=mix(c,fall*(.7+.5*vK),uAutumn*.75*step(.35,fract(vTC.r*57.))); }` : ''}
   if(vK<0.) c=lin(${sp ? 'vec3(.78,.74,.66)' : 'vec3(.36,.26,.20)'});
   float sn=smoothstep(-60.,260.,vW.y-uSnow); ${sp ? 'if(vK>=0.) c=mix(c,lin(vec3(.66,.59,.56))*(.62+.50*vK),sn*.88);' : ''} c=mix(c,vec3(.86,.89,.97),sn*${sp ? '.90*smoothstep(.36,.86,vK)' : '(.05+.72*smoothstep(.50,1.05,vK))'});
-  diffuseColor.rgb=c;`;
+  gThru=vK<0.?0.:${sp ? '1.05' : '.62'}*(1.-sn*.6); gRough=.80; gSpec=.02; diffuseColor.rgb=c;`;
 export const treeUniforms = { uCamR: { value: new THREE.Vector3() } };
 export function treeMaterial(sp, lod) {
   const opt = (rot) => ({
@@ -243,7 +261,7 @@ export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   fPars: 'varying float vT; varying vec3 vGC, vGr;',
   fNormal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
   fColor: `float l=dot(vGr,vec3(.3,.6,.1)); vec3 b=mix(vGr*1.25,l*vec3(1.9,1.3,.42),(1.-vGC.x)*(.25+.35*uAutumn)*vGC.y); b=mix(b,l*vec3(.95,1.45,.40),vGC.x*.35);
-  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); diffuseColor.rgb=b*(.55+.80*vT)*(.85+.3*vGC.z);`,
+  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); gThru=.25+.95*vT; gRough=.86; gSpec=.02; diffuseColor.rgb=b*(.55+.80*vT)*(.85+.3*vGC.z);`,
 });
 // Red sandstone: layers that dip towards the plains, faceted by the light, with dark streaks down the cliffs
 export const rockMat = patch(lambert({}), {
@@ -254,6 +272,6 @@ export const rockMat = patch(lambert({}), {
   vec3 tc=lin(mix(strat(i),strat(i+1.),smoothstep(1.-w,1.,k))); tc=mix(tc,lin(vec3(.76,.40,.27)),smoothstep(.5,2.,fwidth(c))*.8+.12);
   float cl=smoothstep(.72,.35,up); tc*=1.-.22*cl*smoothstep(.45,.85,vn(vec2(vW.x+vW.z,vW.z-vW.x)*.16+vec2(vW.y*.02)))*near; tc*=1.-.30*near*cl*smoothstep(.12,.0,abs(k-.5)*.6)*step(.45,h21(vec2(i,9.)));
   tc=mix(tc,lin(vec3(.62,.60,.36)),smoothstep(.86,.97,up)*smoothstep(.52,.70,vn(vW.xz*.09))*.75); tc*=1.+(n1-.5)*.12*near;
-  float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.; tc=mix(tc,vec3(.86,.89,.97),smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14)); diffuseColor.rgb=tc;`,
+  float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.; tc=mix(tc,vec3(.86,.89,.97),smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14)); if(uHQ>.5){ float f1=smoothstep(170.,30.,dist); vec3 nw=normalize(vNw); vec2 a=sideMap(nw,2.,8.,.8*f1), b=sideMap(nw,2.,64.,.5); tc*=mix(1.,.60+.8*(a.y*.6*f1+.3*(1.-f1)+b.y*.4),.7); gRough=mix(.9,a.x,f1); } diffuseColor.rgb=tc;`,
 });
-export const propMat = patch(lambert({ vertexColors: true }), { key: 'prop', fColor: 'diffuseColor.rgb=lin(vColor.rgb);' });
+export const propMat = patch(lambert({ vertexColors: true }), { key: 'prop', fColor: 'gRough=.62; gSpec=.04; diffuseColor.rgb=lin(vColor.rgb);' });

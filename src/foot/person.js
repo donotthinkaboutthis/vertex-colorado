@@ -19,7 +19,7 @@ export class Person {
   // ---- moving ----
   step(dt, k) {
     const p = this.p, P = p.pos, V = p.vel, w = this.w, jump = k.up && !this.was.up, duck = k.down && !this.was.down; this.was.up = k.up; this.was.down = k.down; const yaw = p.cam.yaw; p.yaw = yaw; p.up.set(0, 1, 0); p.pitch = p.roll = 0;
-    const s = w.surface(P.x, P.z, P.y + .55, p.surf); let gy = Math.max(s.y, this.walls(k)); gy = Math.max(gy, this.cars(dt)); const high = P.y - gy; p.agl = high; const water = !s.road && w.coverAt(P.x, P.z) === C.water && s.y >= gy - .01; this.gy = gy;
+    const s = w.surface(P.x, P.z, P.y + .55, p.surf); let gy = Math.max(s.y, this.walls(k)); gy = Math.max(gy, this.cars(dt), s.water && s.water - s.terrain > .75 ? s.water : 0); const high = P.y - gy; p.agl = high; const water = !s.road && (s.water ? s.water - s.terrain > .75 && gy <= s.water : w.coverAt(P.x, P.z) === C.water && s.y >= gy - .01); this.gy = gy;
     if (this.sky) this.fly(dt, k, jump, duck, gy, high); else {
       const on = P.y <= gy + (p.grounded && V.y <= 0 ? .42 : .03) && V.y < 2.5; const swim = water && on; this.wet = damp(this.wet, swim ? 1 : 0, 6, dt); const mag = Math.min(1, Math.hypot(k.x, k.y)), a = yaw - Math.atan2(k.x, k.y), fwd = k.y > .35 && Math.abs(k.x) < k.y * 1.5, gun = p.gun;
       if (duck && on && !swim) { if (Math.hypot(V.x, V.z) > 6.6 && this.slide <= 0) { this.slide = .85; const l = Math.hypot(V.x, V.z); V.x *= 11.5 / l; V.z *= 11.5 / l; this.low = true; p.audio?.foot(3); } else this.low = !this.low; } if (jump && this.low) this.low = false; if (this.slide > 0) this.slide -= dt;
@@ -29,7 +29,7 @@ export class Person {
       if (on) {
         if (V.y < -3.5) { this.land = Math.min(1, -V.y * .06); p.audio?.foot(2); p.cam.shake = Math.min(.5, -V.y * .014); if (V.y < -14) p.inv?.harm((-V.y - 13) * 6, P.x, P.y, P.z); if (V.y < -8) { p.fx.dust(P, 8, !!s.road); this.slow = .35; } } V.y = 0; p.air = 0; p.grounded = true; const d = gy - P.y; P.y = Math.abs(d) < .9 ? damp(P.y, gy, 18, dt) : gy;
         if (jump && !swim) { V.y = 5.7; p.grounded = false; P.y += .05; this.slide = 0; p.audio?.foot(1); }
-        const rise = w.heightAt(P.x + V.x * .12, P.z + V.z * .12) - gy, run = Math.hypot(V.x, V.z) * .12; if (run > .02 && rise / run > 1.35 && !s.road) { const q = clamp(1 - (rise / run - 1.35) * 1.3, .05, 1); V.x *= q; V.z *= q; } // too steep to run up
+        const rise = w.heightAt(P.x + V.x * .12, P.z + V.z * .12) - (s.water ? s.terrain + .3 : gy), run = Math.hypot(V.x, V.z) * .12; if (run > .02 && rise / run > 1.35 && !s.road) { const q = clamp(1 - (rise / run - 1.35) * 1.3, .05, 1); V.x *= q; V.z *= q; } // too steep to run up
       } else { V.y -= G * dt; p.air += dt; p.grounded = false; if (V.y < -11 && high > 14) this.sky = 1; }
       P.addScaledVector(V, dt); if (P.y < gy) { P.y = Math.max(P.y, gy - .3); if (P.y < gy - .29) P.y = gy; }
     }

@@ -15,7 +15,7 @@ const EMIT = `
 const look = (key, vPars, vBody, extra = {}) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, ...(extra.mat || {}) }), {
   key: 'alien' + key, noCast: true, vNormal: extra.vNormal, vPars: `attribute float aGlow; attribute vec4 aI; varying float vGl; varying vec4 vI; varying vec3 vP; ${vPars}`, vBody: `vGl=aGlow; vI=aI; vP=position; ${vBody}`,
   fPars: 'varying float vGl; varying vec4 vI; varying vec3 vP; vec3 emi;',
-  fColor: `vec3 bc=vColor.rgb; float vein=step(.99,bc.g)*step(bc.r,.01), heart=${extra.heart ? '1.' : '0.'}; ${EMIT} diffuseColor.rgb=mix(bc,vec3(.9),vI.x*.7);`,
+  fColor: `vec3 bc=vColor.rgb; gRough=.36; gSpec=.05; gThru=.22; float vein=step(.99,bc.g)*step(bc.r,.01), heart=${extra.heart ? '1.' : '0.'}; ${EMIT} diffuseColor.rgb=mix(bc,vec3(.9),vI.x*.7);`,
   fLight: `{ float f=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.6); reflectedLight.indirectDiffuse+=f*mix(uSkyB,vec3(.62,.34,.95),.55)*${extra.sheen ?? '.42'}*(1.-uNight*.75)+emi+vI.x*vec3(1.1,1.2,.9); }`,
 });
 const LEGS = `

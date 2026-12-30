@@ -39,6 +39,7 @@
     <label>Season<select id="season"><option value="autumn">Autumn aspens</option><option value="summer">Summer</option><option value="winter">Ski season</option></select></label>
     <label>Time of day<input id="time" type="range" min="0" max="24" step=".1"></label>
     <label>Graphics<select id="q"><option value="0">Fast</option><option value="1">Balanced</option><option value="2">High</option></select></label>
+    <label>Look<select id="look"></select></label>
     <label>Sound effects<input id="vol" type="range" min="0" max="1" step=".01"></label>
     <label>Engine and wind<input id="engvol" type="range" min="0" max="1" step=".01"></label>
     <div style="font-size:14px;display:grid;gap:6px">Paint<div class="sw"></div></div>
@@ -57,7 +58,7 @@
   <div class="keys"><b>Y</b><span>Get in or out</span><b>Left stick</b><span>Walk. Press it to sprint</span><b>Right stick</b><span>Look. Press it for first or third person</span><b>RT, LT</b><span>Fire and aim</span><b>A, B, X</b><span>Jump or open the parachute, crouch or slide, reload</span><b>RB</b><span>Throw a grenade, or punch what stands right in front of you</span><b>LB</b><span>Next gun. Hold it for the loadout</span><b>D-pad</b><span>Call your mech (left), Mustang (up) or F-35 (right)</span></div>
   <h2>In a machine: Xbox controller</h2>
   <div class="keys"><b>D-pad</b><span>Left: mech, up: Mustang, right: F-35</span><b>Left stick</b><span>Walk, steer, fly</span><b>RT, LT</b><span>Mech: fire and aim. Mustang: gas and brake. F-35: throttle up and down</span><b>RB</b><span>Fire. In a car, the handbrake</span><b>Drift</b><span>Turn in, tap RB and stay on the gas. Steer to set the angle, let go to straighten up</span><b>LB</b><span>Sprint, boost, afterburner</span><b>A</b><span>Jump jets, climb, handbrake</span><b>X, B</b><span>Weapon before, next weapon. In a car, look behind and horn</span><b>Right stick</b><span>Look around. Press it to change camera</span><b>D-pad down</b><span>Radio. Hold it to move time forward</span><b>View, Menu</b><span>Map and travel, menu</span></div>
-  <div class="row"><label class="ck"><input id="rumble" type="checkbox">Vibration</label><label class="ck"><input id="invert" type="checkbox">Push the stick up to climb in the F-35</label></div>
+  <div class="row"><label class="ck"><input id="mblur" type="checkbox">Motion blur</label><label class="ck"><input id="rumble" type="checkbox">Vibration</label><label class="ck"><input id="invert" type="checkbox">Push the stick up to climb in the F-35</label></div>
   <p class="cred">Roads, buildings and lifts: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> and <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, ODbL. Elevation, roof shapes and trees: USGS 3DEP lidar and AWS Terrain Tiles. Ground colors: contains modified Copernicus Sentinel data 2023. Land cover: © ESA WorldCover 2021, contains modified Copernicus Sentinel data, CC BY 4.0. Radio streams belong to their stations. Fan project, not affiliated with Ford or Lockheed Martin.</p>
 </div></div>
 <div id="fade" class="hide"></div>

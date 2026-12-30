@@ -306,7 +306,8 @@ async function content(m) {
   const pts = new Float32Array(c * 3); t.roads.forEach((r, i) => pts.set(r.pts, off[i] * 3));
   const sig = new Float32Array(t.signals.length / 2 * 3); for (let i = 0; i < sig.length / 3; i++) { sig[i * 3] = t.signals[i * 2]; sig[i * 3 + 1] = ground(t, t.signals[i * 2], t.signals[i * 2 + 1]); sig[i * 3 + 2] = t.signals[i * 2 + 1]; }
   const lines = { kind, flags, name, off, pts, names: t.names }, small = new Uint16Array(16); for (const b of B) if (!b.big) small[((b.cell & 7) >> 1) + (b.cell >> 4) * 4]++;
-  return { roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig, pic };
+  const lakes = t.water.map((w) => { let a = 1e9, b = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < w.ys.length; i++) { a = Math.min(a, w.ys[i]); b = Math.max(b, w.ys[i]); const x = w.xy[i * 2], z = w.xy[i * 2 + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [a, b, x0, z0, x1, z1]; }).filter((q) => q[1] - q[0] < .6 && Math.min(q[4] - q[2], q[5] - q[3]) > 25);
+  return { lakes, roads, water, big, bld, small, trees: tr, lines, ...grids(t, lines, bld), cover: t.c.slice(), signals: sig, pic };
 }
 const part = async (m) => { const t = await tile(m.x, m.z), B = blocks(t); return { mesh: m.type === 'chunk' ? chunkMesh(t, B, m.c) : m.type === 'cell' ? cellMesh(t, B, m.c) : oneMesh(t, B, m.c) }; };
 // every rock as a mesh: grid points nudged about so that no rows show, each square split along its flatter diagonal
