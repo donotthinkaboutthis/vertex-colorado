@@ -17,7 +17,7 @@ const attr = (a, n, norm) => new THREE.BufferAttribute(a, n, norm).onUpload(free
 export class World {
   constructor(scene, base, quality) {
     this.scene = scene; this.base = base; this.q = quality; this.origin = new THREE.Vector3(0, 0, 0); this.ver = 0; this.frame = 0;
-    this.nodes = new Map(); this.tiles = new Map(); this.pending = new Map(); this.flight = new Map(); this.id = 0; this.queue = []; this.upload = []; this.job = null; this.fresh = []; this.primed = []; this.shown = []; this.gone = new Map(); this.owner = new Map(); this.dying = [];
+    this.nodes = new Map(); this.tiles = new Map(); this.pending = new Map(); this.flight = new Map(); this.id = 0; this.queue = []; this.upload = []; this.job = null; this.fresh = []; this.primed = []; this.shown = []; this.gone = new Map(); this.turn = 0; this.owner = new Map(); this.dying = [];
     const g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.updateMatrixWorld = () => {}; scene.add(g); // these meshes have no children and place themselves
     const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     this.workers = Array.from({ length: n }, () => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.busy = 0; w.postMessage({ type: 'init', base: new URL(base, location.href).href }); w.onmessage = (e) => this.done(w, e.data); return w; });
@@ -207,9 +207,9 @@ export class World {
     return out;
   }
   sunAt(p, L) { let v = 1, s = 420; const h = Math.hypot(L.x, L.z), t = L.y / Math.max(h, .001); for (let i = 0; i < 13; i++) { const over = (this.coarseAt(p.x + L.x / h * s, p.z + L.z / h * s) - (p.y + t * s + 25)) / (s * .03 + 22); v = Math.min(v, 1 - Math.max(0, Math.min(1, over))); s *= 1.36; } return v; }
-  buildingAt(x, z, r, cb) { // cb(index, tile, pushX, pushZ, depth, roof height there) for every standing part within r
-    const t = this.tileAt(x, z); if (!t) return; const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gb.d, B = t.bld, f = B.feet;
-    for (let c = t.gb.o[k0], e = t.gb.o[k0 + 1]; c < e; c++) { const i = D[c]; if (this.state(t, B.own[i]) === 255) continue; const a = B.off[i], b = B.off[i + 1]; let inside = false, bd = 1e9, nx = 0, nz = 0; for (let k = a, q = b - 1; k < b; q = k++) { const ax = f[q * 2], az = f[q * 2 + 1], bx = f[k * 2], bz = f[k * 2 + 1]; if (az > lz !== bz > lz && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside; const ex = bx - ax, ez = bz - az, g = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))), dx = lx - ax - ex * g, dz = lz - az - ez * g, d = Math.hypot(dx, dz); if (d < bd) { bd = d; nx = dx / (d || 1); nz = dz / (d || 1); } } if (inside) cb(i, t, -nx, -nz, bd + r, roofY(B, i, lx, lz)); else if (bd < r) cb(i, t, nx, nz, r - bd, roofY(B, i, lx - nx * (bd + .15), lz - nz * (bd + .15))); }
+  buildingAt(x, z, r, cb) { // cb(index, tile, pushX, pushZ, depth, roof height there, height of its underside) for every standing part within r
+    const t = this.tileAt(x, z); if (!t) return; const lx = x - t.wx, lz = z - t.wz, k0 = cellOf(lx, lz), D = t.gb.d, B = t.bld, f = B.feet, turn = ++this.turn;
+    for (let c = t.gb.o[k0], e = t.gb.o[k0 + 1]; c < e; c++) { const i = D[c]; if (this.state(t, B.own[i]) === 255) { const q = t.ruins?.get(B.own[i]); if (q && q.on && q.stamp !== turn) { q.stamp = turn; q.push(lx, lz, r, i, cb); } continue; } const a = B.off[i], b = B.off[i + 1]; let inside = false, bd = 1e9, nx = 0, nz = 0; for (let k = a, q = b - 1; k < b; q = k++) { const ax = f[q * 2], az = f[q * 2 + 1], bx = f[k * 2], bz = f[k * 2 + 1]; if (az > lz !== bz > lz && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside; const ex = bx - ax, ez = bz - az, g = Math.max(0, Math.min(1, ((lx - ax) * ex + (lz - az) * ez) / (ex * ex + ez * ez || 1))), dx = lx - ax - ex * g, dz = lz - az - ez * g, d = Math.hypot(dx, dz); if (d < bd) { bd = d; nx = dx / (d || 1); nz = dz / (d || 1); } } if (inside) cb(i, t, -nx, -nz, bd + r, roofY(B, i, lx, lz), B.base[i]); else if (bd < r) cb(i, t, nx, nz, r - bd, roofY(B, i, lx - nx * (bd + .15), lz - nz * (bd + .15)), B.base[i]); }
   }
 }
 const AROUND = [[0, 0], [-10, 0], [10, 0], [0, -10], [0, 10]], cl = (v) => (v < 0 ? 0 : v > 1983 ? 31 : v >> 6), cellOf = (x, z) => cl(z) * 32 + cl(x);

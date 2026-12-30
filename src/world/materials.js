@@ -115,21 +115,23 @@ const BLD_V = `attribute vec4 aP, aA, aB, aC; uniform sampler2D uBld, uCells;`;
 const BLD_GONE = (far) => `
   ivec2 bT=ivec2(floor((modelMatrix[3].xz+uOrg.xz+${(PAD + 1).toFixed(1)})/2048.)); int bI=((bT.x&7)+(bT.y&7)*8)*16384+int(aP.w+.5); float bS=texelFetch(uBld,ivec2(bI&1023,bI>>10),0).r; bool gone=bS>.99;
   ${far ? 'int bC=int(aC.w+.5); if(texelFetch(uCells,ivec2((bT.x*8+(bC&7))&63,(bT.y*8+(bC>>3))&63),0).r>.5) gone=true;' : ''} if(gone) transformed=vec3(0.);`;
-// a building coming down: it drops into the ground, breaks up floor by floor and leans away from the hit
-const SINK = `{ vec3 wp=transformed/${BQ.toFixed(1)}; float k=uFall.x, h=wp.y-uFall.y; float jt=h21(floor(wp.xz*.4)+floor(h*.5)); transformed.y-=${BQ.toFixed(1)}*(k*k*(uFall.z+4.)*(.75+.5*jt)); transformed.xz+=${BQ.toFixed(1)}*(vec2(jt,h21(wp.zx*.7))-.5)*k*k*h*.35; transformed.xz+=${BQ.toFixed(1)}*uLean*h*k*k*.35; }`;
+// a building that is being shot to pieces: uMask says which blocks of its grid are drawn, with a ragged edge where one is missing
+const RUIN_V = 'uniform vec4 uBox, uAx; uniform vec3 uDim; varying vec3 vG;';
+const RUIN_AT = `{ vec3 l=transformed/${BQ.toFixed(1)}; l.xz-=${PAD.toFixed(1)}+uBox.xy; vG=vec3(dot(l.xz,uAx.xy)/uAx.z+uDim.x*.5,(l.y-uBox.z)/uBox.w,dot(l.xz,vec2(-uAx.y,uAx.x))/uAx.w+uDim.z*.5); }`;
+const RUIN_F = 'uniform sampler2D uMask; uniform vec3 uDim; varying vec3 vG; float blk(ivec3 i){ return texelFetch(uMask,ivec2(i.x+i.z*int(uDim.x),i.y),0).r; } vec3 rag(){ return clamp(vG+(vec3(vn(vG.yz*3.7),vn(vG.xz*3.7+7.),vn(vG.xy*3.7+3.))-.5)*.30+(vec3(vn(vG.zy*11.),vn(vG.zx*11.+5.),vn(vG.yx*11.+9.))-.5)*.10,vec3(0.),uDim-.001); }';
 const buildingMaterial = (far, sink) => patch(lambert({}), {
   key: 'bld' + (far ? 'f' : 'n') + (sink ? 's' : ''), vBody: `${sink ? '' : BLD_GONE(far)}
-  ${sink ? 'float bS=uFall.w; '+SINK : ''}
+  ${sink ? 'float bS=uSoot; ' + RUIN_AT : ''}
   int ty=int(aB.a+.5); vA=aA/32.; vB=aB; vC=vec4(aC.xyz,bS); float L=vA.z, H=vA.w;
   // spread whole windows and whole floors over the wall so nothing is cut off at a corner
   float pw=ty==1?3.3:ty==2?4.4:ty==3?1.6:ty==4?7.5:ty==5?7.5:ty==6?3.4:ty==7?3.7:ty==8?3.2:4.4, fh=ty==1?2.75:ty==2?3.5:ty==3?3.9:ty==4?60.:ty==5?3.1:ty==6?4.:ty==7?3.:ty==8?3.7:4.6, g0=ty==2?4.:ty==3?5.:ty==6?4.6:ty==8?4.6:fh;
   float n=max(1.,floor(L/pw+.5)), f=max(0.,floor((H-g0)/fh+.4)); vP=vec4(L/n,f>0.?(H-g0)/f:fh,g0,n);`,
-  vPars: `${BLD_V} varying vec4 vA; flat varying vec4 vB, vC, vP; varying vec3 vNw; ${sink ? 'uniform vec4 uFall; uniform vec2 uLean;' : ''}`,
+  vPars: `${BLD_V} varying vec4 vA; flat varying vec4 vB, vC, vP; varying vec3 vNw; ${sink ? RUIN_V + ' uniform float uSoot;' : ''}`,
   vNormal: 'vNw=objectNormal;', uniforms: sink || {},
-  fPars: `varying vec4 vA; flat varying vec4 vB, vC, vP; varying vec3 vNw; vec3 emi;
+  fPars: `varying vec4 vA; flat varying vec4 vB, vC, vP; varying vec3 vNw; vec3 emi; ${sink ? RUIN_F : ''}
   float bx(vec2 p,vec4 r,vec2 w){ vec2 s=smoothstep(r.xy-w,r.xy+w,p)*smoothstep(r.zw+w,r.zw-w,p); return s.x*s.y; }
   vec3 trimc(int i){ return i==0?vec3(.955,.915,.82):i==1?vec3(.87,.79,.64):i==2?vec3(.12,.07,.05):i==3?vec3(.07,.085,.09):i==4?vec3(.76,.67,.51):i==5?vec3(.20,.045,.03):i==6?vec3(.055,.10,.085):vec3(.04,.04,.05); }`,
-  fColor: `
+  fColor: `${sink ? 'vec3 gp=rag(); ivec3 gi=ivec3(gp); if(blk(gi)<.5) discard;' : ''}
   int ty=int(vB.a+.5); vec3 c=lin(vB.rgb/255.); float u=vA.x, h=vA.y, L=vA.z, H=vA.w, sd=vC.y/255., dist=length(vW-uCam); emi=vec3(0.); vec3 trim=trimc(int(vC.z+.5)&15);
   float up=normalize(vNw).y, snow=smoothstep(0.,160.,vW.y-uSnow)*smoothstep(.45,.7,up); vec3 view=normalize(vW-uCam);
   if(ty>0&&ty<10){
@@ -173,15 +175,17 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
   // burnt patches grow with the damage, their edges glow
   float so=vC.w<.99?vC.w:0.; if(so>.01){ vec3 nw=normalize(vNw); vec2 q=abs(nw.y)>.7?vW.xz:vec2(dot(vW.xz,normalize(vec2(-nw.z,nw.x)+1e-5)),vW.y*.6); q+=floor(sd*31.)*7.; float fr2=smoothstep(420.,60.,dist), n=vn(q*.13)*.52+vn(q*.41+5.)*.31+mix(.085,vn(q*1.5)*.17,fr2), t=.86-so*.62, e=n-t; c=mix(c,vec3(.040,.031,.030)+c*.10,smoothstep(-.03,.05,e)*.93); c*=1.-.35*so*smoothstep(-.22,-.02,e);
     float px=max(max(fwidth(q.x),fwidth(q.y)),1e-3), de=e/max(fwidth(e)/px,.05), gw=smoothstep(-.08-px,.02,de)*smoothstep(.18+px,.04,de)*smoothstep(.12,.45,so)*(.25+.75*fr2); emi*=1.-so; emi+=vec3(1.25,.36,.06)*gw*(.65+.35*sin(uTime*5.+q.x*1.7+q.y)); }
-  c=mix(c,vec3(.86,.89,.97),snow); diffuseColor.rgb=c;`,
+  c=mix(c,vec3(.86,.89,.97),snow); ${sink ? `{ vec3 f=fract(gp), s=step(.5,f)*2.-1., m=.5-abs(f-.5); float e=1.; for(int a=0;a<3;a++){ ivec3 q=gi; q[a]+=int(s[a]); if(q[a]>=0&&q[a]<int(uDim[a])&&blk(q)<.5) e=min(e,m[a]); } c=mix(vec3(.42,.36,.30)*(.7+.6*vn(vG.xy*19.+vG.z*7.)),c,smoothstep(.02,.07,e)); emi*=smoothstep(.05,.2,e);
+    if(!gl_FrontFacing){ c=lin(mix(vec3(.80,.72,.60),vec3(.62,.70,.70),step(.5,h21(vec2(gi.xz)+float(gi.y)*3.))))*(.50+.45*fract(vG.y)); emi=vec3(0.); } }` : ''} diffuseColor.rgb=c;`,
   fLight: 'reflectedLight.indirectDiffuse+=emi;',
 });
 export const buildingFar = buildingMaterial(true), buildingNear = buildingMaterial(false);
-export const fallingMat = () => { const u = { uFall: { value: new THREE.Vector4() }, uLean: { value: new THREE.Vector2() } }, m = buildingMaterial(false, u); m.userData.u = u; return m; };
+// g: a grid from destruction/grid.js, base: height the packed positions count from, mask: one byte per block
+export const ruinMat = (g, base, mask, soot) => { const u = { uBox: { value: new THREE.Vector4(g.cx, g.cz, g.y0 - base, g.dh) }, uAx: { value: new THREE.Vector4(g.ux, g.uz, g.du, g.dw) }, uDim: { value: new THREE.Vector3(g.nx, g.ny, g.nz) }, uMask: { value: mask }, uSoot: soot }, m = buildingMaterial(false, u); m.side = THREE.DoubleSide; m.userData.u = u; return m; };
+export const ruinDepth = (u) => { const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RUIN_V).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + RUIN_AT); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}${RUIN_F}`).replace('#include <map_fragment>', 'if(blk(ivec3(rag()))<.5) discard;'); }; d.customProgramCacheKey = () => 'ruindepth'; return d; };
+export const maskTex = (g) => { const t = byteTex(new Uint8Array(g.C * g.ny), g.C, g.ny); return t; };
 const bldDepth = (far) => { const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uOrg; ${BLD_V}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BLD_GONE(far)); }; d.customProgramCacheKey = () => 'blddepth' + far; return d; };
 export const buildingFarDepth = bldDepth(true), buildingNearDepth = bldDepth(false);
-
-export const fallingDepth = (u) => { const d = new THREE.MeshDepthMaterial(); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uFall; uniform vec2 uLean; float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SINK); }; d.customProgramCacheKey = () => 'blddepths'; return d; };
 
 export const waterMat = patch(lambert({}), {
   key: 'water',

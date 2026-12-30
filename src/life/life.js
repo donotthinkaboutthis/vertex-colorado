@@ -66,7 +66,7 @@ export class Life {
   skid(c, dt) { // true once it is back in its lane
     const b = c.box, w = this.w, t = c.tip; if (c.rest > 1.2) c.rest += dt; else {
       const lively = slide(b, dt); c.yaw -= b.r * dt; b.fx = -Math.sin(c.yaw); b.fz = -Math.cos(c.yaw); if (lively < .12) { b.vx = b.vz = b.r = 0; c.rest += dt; } else c.rest = 0;
-      if (lively > .5) for (const s of [b.hl - 1, 1 - b.hl]) w.buildingAt(b.x + b.fx * s, b.z + b.fz * s, 1, (i, q, nx, nz, d, y1) => { if (c.Y > y1 - 1 || c.Y + 1.4 < q.bld.base[i]) return; b.x += nx * d; b.z += nz * d; WALL.x = b.x + b.fx * s - nx; WALL.z = b.z + b.fz * s - nz; WALL.nx = -nx; WALL.nz = -nz; const v = bounce(b, WALL, WALL); if (v > 4) this.noise(c, v); });
+      if (lively > .5) for (const s of [b.hl - 1, 1 - b.hl]) w.buildingAt(b.x + b.fx * s, b.z + b.fz * s, 1, (i, q, nx, nz, d, y1, y0) => { if (c.Y > y1 - 1 || c.Y + 1.4 < y0) return; b.x += nx * d; b.z += nz * d; WALL.x = b.x + b.fx * s - nx; WALL.z = b.z + b.fz * s - nz; WALL.nx = -nx; WALL.nz = -nz; const v = bounce(b, WALL, WALL); if (v > 4) this.noise(c, v); });
       const at = (s) => w.surface(b.x + b.fx * s, b.z + b.fz * s, c.Y + .8, _s).y, f = at(b.hl * .62), r = at(-b.hl * .62), g = (f + r) / 2; c.vy -= 15 * dt; c.Y += c.vy * dt; if (c.Y < g) { if (c.vy < -2.5) this.noise(c, -c.vy); c.Y = Math.max(g, c.Y); c.vy = 0; } c.gy2 += ((f - r) / (b.hl * 1.24) - c.gy2) * Math.min(1, dt * 9);
       for (const i of [0, 1]) { t[i + 2] += (-t[i] * 90 - t[i + 2] * 5) * dt; t[i] = clamp(t[i] + t[i + 2] * dt, -.24, .24); } c.X = b.x; c.Z = b.z; b.y = c.Y + 1;
     }

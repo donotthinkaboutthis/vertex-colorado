@@ -63,6 +63,15 @@ You have 100 health in every form. It comes back after five seconds without a hi
 
 The code is in `src/alien`: `towns.js` has the places and how hard each one is.
 
+## Building destruction
+
+Own code in `src/destruction`, no physics library:
+
+- `grid.js`: every building that is hit becomes a grid of blocks. A block falls when nothing carries it: its floor may reach out two blocks over a gap, and a storey with less than 42 percent of its strength left drops everything above it.
+- `ruins.js`: swaps a destroyed block for its chunks, lets unsupported parts fall and tip as one piece that breaks up from the bottom, spawns dust and shake, and remembers the damage when you leave and come back.
+- `shards.js`: the ready-made chunks. Walls and floors are cut once at load, a block becomes 8 to 15 of them, and all chunks are one draw call.
+- `pool.js`: at most 150 chunks at once. They sleep below 0.35 m/s, shrink and get reused after 4 seconds. The numbers are at the top of the file.
+
 ## Hosting
 
 The site is static. On Cloudflare Pages use build command `npm run build` and output folder `dist`. The prebuilt map lives in `public/world` (about 135 MB in 3,800 small files, the largest is 200 KB).
