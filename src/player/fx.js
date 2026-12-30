@@ -45,6 +45,13 @@ export class FX {
     let i = this.n; if (i === MAX) i = (R() * MAX) | 0; else this.n++; const a = i * 3, b = i * 4; this.p[a] = p.x; this.p[a + 1] = p.y; this.p[a + 2] = p.z; this.v[a] = v.x; this.v[a + 1] = v.y; this.v[a + 2] = v.z;
     this.t[i] = -(o.wait || 0); this.l[i] = o.l; this.s[i * 2] = o.s0; this.s[i * 2 + 1] = o.s1; this.c[b] = o.c[0]; this.c[b + 1] = o.c[1]; this.c[b + 2] = o.c[2]; this.c[b + 3] = o.a; this.o[b] = o.g || 0; this.o[b + 1] = o.drag ?? 1.5; this.o[b + 2] = o.cool || 0; this.o[b + 3] = o.len || 0; this.k[i] = o.k ?? (o.glow ? 1 : 0); this.r[i] = R();
   }
+  // One glowing round from p to q: a hot core in a wide orange streak, a bright head, and a thin trail that hangs at the muzzle for a moment. w width, len longest streak, sp speed
+  tracer(p, q, w, len, sp, c = [5, 1.5, .28]) {
+    const d = _t.copy(q).sub(p), L = d.length(); if (L < 4) return; d.divideScalar(L); const n = Math.min(len, L * .5), l = (L - n) / sp, t = Math.min(len * 1.6, L);
+    this.emit(_p.copy(p).addScaledVector(d, t * .5), _v.copy(d).multiplyScalar(-.05), { l: .12, s0: w * .42, s1: w * .2, c, a: 1, k: K.streak, len: t, drag: 0 });
+    _p.copy(p).addScaledVector(d, n * .5); _v.copy(d).multiplyScalar(sp); this.emit(_p, _v, { l, s0: w * 3, s1: w * 5, c, a: .7, k: K.streak, len: n, drag: 0 }); this.emit(_p, _v, { l, s0: w, s1: w * 1.6, c: [6, 4.6, 2.6], a: 1, k: K.streak, len: n * .8, drag: 0 });
+    this.emit(_p.copy(p).addScaledVector(d, n * .9), _v, { l, s0: w * 6, s1: w * 14, c: [6, 2.6, .7], a: 1, k: K.glow, drag: 0 });
+  }
   dust(p, n, road) { const snow = p.y > U.uSnow.value, c = snow ? [.9, .93, 1] : road ? [.55, .52, .52] : [.62, .47, .33]; for (let i = 0; i < n; i++) { const a = R() * 6.28, r = 1 + R() * 4; this.emit(_p.set(p.x + Math.cos(a) * .8, p.y + .2, p.z + Math.sin(a) * .8), _v.set(Math.cos(a) * r, .6 + R() * 1.8, Math.sin(a) * r), { l: .8 + R() * .9, s0: .7, s1: 3.4, c, a: .34, g: -.2 }); } }
   tyres(pl, dt) { // smoke where rubber burns, dust on loose ground, and the lines the wheels leave behind
     const D = pl.drive, V = pl.vel, P = pl.pos, N = pl.up, sp = Math.hypot(V.x, V.z), T = this.tracks; if (!pl.grounded) { T.lift(); return; } const paved = pl.paved && pl.under.soft < .2, snow = !pl.paved && P.y > U.uSnow.value, fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), hot = Math.min(1, Math.max(0, (D.scrub - 2.2) / 8)), lock = pl.pedals.brake > .8 && D.ax < -8 && sp > 6 ? .3 : 0, col = paved ? SMOKE : snow ? WHITE : pl.arms ? pl.arms.wreck.soil(P.x, P.z) : EARTH;
@@ -91,4 +98,4 @@ export class FX {
     if (jt && pl.speed > 170 && pl.pos.y > 3600) for (const sd of [-1, 1]) { const cy = Math.cos(pl.yaw), sy = Math.sin(pl.yaw); this.emit(_p.set(pl.pos.x + cy * 4.3 * sd + sy * 2, pl.pos.y + 1.7 - Math.sin(pl.roll) * -4.3 * sd, pl.pos.z - sy * 4.3 * sd + cy * 2), _v.set(0, 0, 0), { l: 1.6, s0: .35, s1: 1.7, c: [1, 1, 1], a: .22 }); }
   }
 }
-const _p = new V3(), _v = new V3(), _w = new V3(), _f = new V3(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _o = new THREE.Matrix4();
+const _p = new V3(), _t = new V3(), _v = new V3(), _w = new V3(), _f = new V3(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _o = new THREE.Matrix4();
