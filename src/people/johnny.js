@@ -16,9 +16,13 @@ export class Johnny {
   }
   // puts a palm somewhere. to: middle of the palm, f: where the fingers point, n: where the palm looks, curl: per finger from the index on, thumb
   hand(b, i, to, f, n, curl, thumb, pole, k = 1) {
-    const h = HAND[i], D = b.D; Nn.copy(n).addScaledVector(f, -n.dot(f)).normalize(); M1.makeBasis(f, Nn, X1.crossVectors(f, Nn)).multiply(h.inv); Q.setFromRotationMatrix(M1); C.copy(h.palm).applyQuaternion(Q); b.reach(h.up, h.fo, h.ha, to.x - C.x, to.y - C.y, to.z - C.z, pole.x, pole.y, pole.z, k, NF);
+    const h = HAND[i], D = b.D; Nn.copy(n).addScaledVector(f, -n.dot(f)).normalize(); M1.makeBasis(f, Nn, X1.crossVectors(f, Nn)).multiply(h.inv); Q.setFromRotationMatrix(M1); C.copy(h.palm).applyQuaternion(Q); if (b === this.arm) this.lean(b, h, to.x - C.x, to.y - C.y, to.z - C.z); b.reach(h.up, h.fo, h.ha, to.x - C.x, to.y - C.y, to.z - C.z, pole.x, pole.y, pole.z, k, NF);
     // half of the turn of the hand already happens in the forearm
     const o = h.fo * 4, rp = b.who.rp; Q2.set(D[o], D[o + 1], D[o + 2], D[o + 3]); if (k < 1) { const e = h.ha * 4; Q.slerp(X2.set(D[e], D[e + 1], D[e + 2], D[e + 3]), 1 - k); } const rel = X2.copy(Q2).invert().premultiply(Q); A.set(b.X[h.ha * 3] - b.X[h.fo * 3], b.X[h.ha * 3 + 1] - b.X[h.fo * 3 + 1], b.X[h.ha * 3 + 2] - b.X[h.fo * 3 + 2]).normalize(); let tw = 2 * Math.atan2(rel.x * A.x + rel.y * A.y + rel.z * A.z, rel.w); tw = wrap(tw); b.about(h.fo, A.x, A.y, A.z, tw * .5, NF); b.turn(h.ha, [Q.x, Q.y, Q.z, Q.w], NF); this.curl(b, i, curl, thumb);
+  }
+  lean(b, h, x, y, z) { // your own arms: the shoulder, which nobody sees, follows a hand that is too far away
+    const X = b.X, rp = b.who.rp, len = (p, q) => Math.hypot(rp[p * 3] - rp[q * 3], rp[p * 3 + 1] - rp[q * 3 + 1], rp[p * 3 + 2] - rp[q * 3 + 2]), u = h.up * 3, dx = x - X[u], dy = y - X[u + 1], dz = z - X[u + 2], d = Math.hypot(dx, dy, dz), e = d - (len(h.up, h.fo) + len(h.fo, h.ha)) * .97; if (e <= 0) return;
+    const k = e / d; for (const j of [h.up, h.fo, h.ha, ...Array.from({ length: 15 }, (_, i) => h.f + i)]) { X[j * 3] += dx * k; X[j * 3 + 1] += dy * k; X[j * 3 + 2] += dz * k; }
   }
   curl(b, i, curl, thumb) { const h = HAND[i]; for (let g = 0; g < 5; g++) { let a = 0; for (let j = 0; j < 3; j++) { const c = g ? curl[g - 1] : thumb, k = h.f + g * 3 + j; a = g ? c * [.62, .95, .7][j] : c * [.35, .55, .75][j]; const e = b.D, p = (j ? k - 1 : h.ha) * 4; X1.copy(g ? h.ax : h.tx).applyQuaternion(Q2.set(e[p], e[p + 1], e[p + 2], e[p + 3])); b.turn(k, [e[p], e[p + 1], e[p + 2], e[p + 3]], NF); b.about(k, X1.x, X1.y, X1.z, a, NF); } } }
   // ---- seen from outside ----

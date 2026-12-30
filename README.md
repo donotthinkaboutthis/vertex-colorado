@@ -1,6 +1,6 @@
 # Vertex Colorado
 
-An open world exploration game in the browser. You are a person who can climb into anything: a mech that turns into a '67 Mustang and an F-35, or any car and truck on the road. Free to roam a 1:1 scale map of Denver, the I-70 corridor and Summit County, Colorado.
+An open world exploration game in the browser. You are Johnny, who can climb into anything: a mech that turns into a '67 Mustang and an F-35, or any car and truck on the road. Free to roam a 1:1 scale map of Denver, the I-70 corridor and Summit County, Colorado.
 
 ## Play locally
 
@@ -102,6 +102,14 @@ Own code in `src/destruction`, no physics library:
 - `shards.js`: the ready-made chunks. Walls and floors are cut once at load, a block becomes 8 to 15 of them, and all chunks are one draw call.
 - `pool.js`: at most 150 chunks at once. They sleep below 0.35 m/s, shrink and get reused after 4 seconds. The numbers are at the top of the file.
 
+## The look
+
+The world is drawn like a painted background: `src/render/clouds.js` paints heaped summer clouds, `src/world/leaves.js` builds trees out of leaf clumps, light falls in two steps, and `src/render/post.js` lays brush strokes and thin ink lines over the picture.
+
+- `src/people`: Johnny and everybody on the street. The graphics card bends the bodies, `folk.js` decides how they react when something hits them, `bones.js` lets them fall.
+- `src/render/dent.js` and `src/player/damage.js`: crash damage. Up to four dents per vehicle, scraped paint, cracked glass, broken lamps and parts that come loose. Changing shape repairs your own machine.
+- `tools/models`: the scripts that build the F-35, the Mustang, the mech, the traffic, the guns and the aliens. They need Blender as a Python module, for example `python tools/models/jet.py public/models/jet.bin`.
+
 ## Hosting
 
 The site is static. On Cloudflare Pages use build command `npm run build` and output folder `dist`. The prebuilt map lives in `public/world` (about 135 MB in 3,800 small files, the largest is 200 KB).
@@ -134,4 +142,6 @@ All of it is free to use and needs no key. The laser points become clean, simple
 - Overpass font, SIL Open Font License.
 - Radio streams belong to their stations: Colorado Public Radio, KUNC and The Colorado Sound.
 
-Vehicles and landmarks are original low poly models. This is a fan project with no link to Ford, Lockheed Martin, Funselektor or the ski resorts.
+- Bodies and movements of Johnny and the people on the street: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT license, repainted for this game. The license text is in `public/people/LICENSE.txt`.
+
+Vehicles, guns, aliens and landmarks are original models. This is a fan project with no link to Ford, Lockheed Martin, Funselektor or the ski resorts.

@@ -55,7 +55,7 @@ const way = (t) => { const x = t.x - pl.pos.x, z = t.z - pl.pos.z, d = Math.hypo
 const WAR = {
   save: (s) => { store.set('aliens', s); warUI(); },
   met: (t) => { toast(`${t.name} is occupied`, 'Destroy the alien base to free the town', 5500); tip(pl.form === 'foot' ? 'Aim for the head. Every alien you kill weakens the base, and rockets hurt it most' : pl.form === 'car' ? 'Run over the creatures and the glowing eggs, or transform to fight back' : 'Every alien you destroy weakens the base. Stay out of the fire for five seconds and you repair', 9000); },
-  lost: (t) => (pl.form === 'foot' ? toast('You are down', t ? `Waking up outside ${t.name}. The base keeps its damage` : 'Waking up nearby', 2600) : toast('Destroyed', t ? `Rebuilding outside ${t.name}. The base keeps its damage` : 'Rebuilding', 2600)),
+  lost: (t) => (pl.form === 'foot' ? toast('Johnny is down', t ? `Waking up outside ${t.name}. The base keeps its damage` : 'Waking up nearby', 2600) : toast('Destroyed', t ? `Rebuilding outside ${t.name}. The base keeps its damage` : 'Rebuilding', 2600)),
   back: (t) => { const foot = pl.form === 'foot' || !!rides.hull, form = foot ? rides.form || mine : pl.form, [x, z] = !t ? [pl.pos.x, pl.pos.z] : t.free ? t.gate : [t.x, t.z]; travel(x, z, pl.yaw, form, '', 90, t ? (foot ? 'Waking up outside ' : 'Rebuilding outside ') + t.name : foot ? 'Waking up' : 'Rebuilding', foot); },
   freed: (t, k, n, q) => { toast(`${t.name} is free`, k === n ? 'That was the last one. Every town is free' : `${k} of ${n} towns. Next: ${q.name}, ${way(q)}`, 8500); if (k === n) tip('Bring the aliens back from the menu whenever you like', 14000); },
 };
