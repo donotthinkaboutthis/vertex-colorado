@@ -51,7 +51,7 @@ export class Arms {
   }
   assist(S, h, o, skip) { // a little pull towards aliens, cars and people close to the cross
     if (h.k === 'car' || h.k === 'man' || h.k === 'ski' || h.k === 'alien') return; const lim = this.steady ? .035 : .014; let best = null, bs = 1; const test = (c, k, y, r) => { if (c.X === undefined || c.dead) return; const x = c.X - o.x, yy = c.Y + y - o.y, z = c.Z - o.z, t = x * this.dir.x + yy * this.dir.y + z * this.dir.z; if (t < skip || t > h.d + 4 || t > (S.reach || 900)) return; const m = Math.sqrt(Math.max(0, x * x + yy * yy + z * z - t * t)), q = Math.max(0, m - r) / (t * lim + .3); if (q < bs) { bs = q; best = [c, k, t, y]; } };
-    for (const c of this.inv.crawl) test(c, 'alien', 0, 1); for (const c of this.inv.disc) test(c, 'alien', 0, 6); if (!best) for (const c of this.life.cars) test(c, 'car', .8, 1.2); if (!best) for (const c of this.life.people) test(c, 'man', 1, .5); if (!best) for (const c of this.life.skiers) test(c, 'ski', 1, .5); if (best) { const [c, k, t, y] = best; h.o = c; h.k = k; h.d = t; h.x = c.X; h.y = c.Y + y; h.z = c.Z; }
+    for (const c of this.inv.crawl) test(c, 'alien', 0, 1); for (const c of this.inv.troop) test(c, 'alien', 0, .6); for (const c of this.inv.disc) test(c, 'alien', 0, 6); if (!best) for (const c of this.life.cars) test(c, 'car', .8, 1.2); if (!best) for (const c of this.life.people) test(c, 'man', 1, .5); if (!best) for (const c of this.life.skiers) test(c, 'ski', 1, .5); if (best) { const [c, k, t, y] = best; h.o = c; h.k = k; h.d = t; h.x = c.X; h.y = c.Y + y; h.z = c.Z; }
   }
 
   // ---- pulling the trigger ----

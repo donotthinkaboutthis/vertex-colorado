@@ -35,7 +35,7 @@ export class MapUI {
   }
   foes(x, n, s) { // aliens as green dots, and the closest base, which waits at the rim until it is in range
     const p = this.p, I = this.inv, c = Math.cos(p.cam.yaw), q = Math.sin(p.cam.yaw), lim = n / 2 - 42, at = (X, Z) => { const u = (X - p.pos.x) * s, v = (Z - p.pos.z) * s; return [u * c - v * q, u * q + v * c]; }; this.edge = null;
-    x.strokeStyle = '#1c2a10'; x.lineWidth = 3; for (const [L, r, col] of [[I.pods, 6, '#e2ffba'], [I.crawl, 6.5, '#a9ee5c'], [I.disc, 11, '#a9ee5c'], [I.walk, 13, '#a9ee5c']]) { x.fillStyle = col; for (const u of L) { if (u.dead) continue; const [a, b] = at(u.X, u.Z); if (Math.hypot(a, b) > lim + 14) continue; x.beginPath(); if (L === I.walk) { x.moveTo(a, b - r); x.lineTo(a + r * .95, b + r * .8); x.lineTo(a - r * .95, b + r * .8); x.closePath(); } else if (L === I.disc) x.ellipse(a, b, r, r * .55, 0, 0, 7); else x.arc(a, b, r, 0, 7); x.stroke(); x.fill(); } }
+    x.strokeStyle = '#1c2a10'; x.lineWidth = 3; for (const [L, r, col] of [[I.pods, 6, '#e2ffba'], [I.crawl, 6.5, '#a9ee5c'], [I.troop, 6.5, '#f3e04a'], [I.disc, 11, '#a9ee5c'], [I.walk, 13, '#a9ee5c']]) { x.fillStyle = col; for (const u of L) { if (u.dead) continue; const [a, b] = at(u.X, u.Z); if (Math.hypot(a, b) > lim + 14) continue; x.beginPath(); if (L === I.walk) { x.moveTo(a, b - r); x.lineTo(a + r * .95, b + r * .8); x.lineTo(a - r * .95, b + r * .8); x.closePath(); } else if (L === I.disc) x.ellipse(a, b, r, r * .55, 0, 0, 7); else x.arc(a, b, r, 0, 7); x.stroke(); x.fill(); } }
     const [t] = I.near(); if (!t || I.end) return; const [a, b] = at(t.x, t.z), l = Math.hypot(a, b); if (l < lim) SAUCER(x, a, b, 21, true); else this.edge = [a / l * (n / 2 - 24), b / l * (n / 2 - 24), Math.atan2(a, -b)];
   }
 }

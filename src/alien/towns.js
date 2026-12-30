@@ -12,5 +12,5 @@ export const TOWNS = [
   ['Golden', 39.75466, -105.22201, 39.75828, -105.22403, 3],
   ['Denver', 39.73925, -104.98849, 39.74011, -104.98388, 4],
 ];
-// hp: health of the base, n: how many creatures, war machines and saucers defend it, rate: how often they attack, bite: how much a hit takes off you
-export const LEVELS = [null, { hp: 15000, n: [7, 1, 2], rate: .75, bite: .62 }, { hp: 21000, n: [9, 1, 3], rate: .92, bite: .74 }, { hp: 28000, n: [11, 2, 3], rate: 1.08, bite: .87 }, { hp: 44000, n: [15, 3, 5], rate: 1.35, bite: 1 }];
+// hp: health of the base, n: how many creatures, war machines, saucers and soldiers defend it, rate: how often they attack, bite: how much a hit takes off you
+export const LEVELS = [null, { hp: 15000, n: [6, 1, 2, 5], rate: .75, bite: .62 }, { hp: 21000, n: [7, 1, 3, 6], rate: .92, bite: .74 }, { hp: 28000, n: [9, 2, 3, 8], rate: 1.08, bite: .87 }, { hp: 44000, n: [12, 3, 5, 11], rate: 1.35, bite: 1 }];
