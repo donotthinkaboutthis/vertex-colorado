@@ -80,7 +80,7 @@ export class Post {
     void main(){ vec4 m0=texture2D(tC,vUv); vec3 s[4], q[4]; for(int i=0;i<4;i++){ s[i]=vec3(0.); q[i]=vec3(0.); } int R=int(uR); float n=float((R+1)*(R+1));
       for(int y=-R;y<=R;y++) for(int x=-R;x<=R;x++){ vec3 c=texture2D(tC,vUv+vec2(x,y)*uPx).rgb; c=c/(1.+max(c.r,max(c.g,c.b))); vec3 cc=c*c; if(x<=0&&y<=0){ s[0]+=c; q[0]+=cc; } if(x>=0&&y<=0){ s[1]+=c; q[1]+=cc; } if(x<=0&&y>=0){ s[2]+=c; q[2]+=cc; } if(x>=0&&y>=0){ s[3]+=c; q[3]+=cc; } }
       vec3 o=vec3(0.); float w=0.; for(int i=0;i<4;i++){ vec3 a=s[i]/n, v=abs(q[i]/n-a*a); float k=1./(1.+pow((v.r+v.g+v.b)*900.,4.)); k+=1e-5; o+=a*k; w+=k; } o/=w; o=o/max(1.-max(o.r,max(o.g,o.b)),.02);
-      float c=iz(vUv), z=1./max(c,1e-6); if(uInk>0.&&z<220.){ vec2 e=uPx*uInk; float l=iz(vUv-vec2(e.x,0.)), r=iz(vUv+vec2(e.x,0.)), u=iz(vUv+vec2(0.,e.y)), d=iz(vUv-vec2(0.,e.y)); float k=max(max(2.*c-l-r,2.*c-u-d),0.)/c; float g=smoothstep(.035,.14,k)*smoothstep(220.,40.,z)*smoothstep(.35,.9,z); o=mix(o,o*vec3(.30,.24,.27),g*.72); }
+      float c=iz(vUv), z=1./max(c,1e-6); if(z<1.3) o=mix(o,m0.rgb,.8*smoothstep(1.3,.9,z)); if(uInk>0.&&z<220.){ vec2 e=uPx*uInk; float l=iz(vUv-vec2(e.x,0.)), r=iz(vUv+vec2(e.x,0.)), u=iz(vUv+vec2(0.,e.y)), d=iz(vUv-vec2(0.,e.y)); float k=max(max(2.*c-l-r,2.*c-u-d),0.)/c; float g=smoothstep(.035,.14,k)*smoothstep(220.,40.,z)*smoothstep(.35,.9,z); o=mix(o,o*vec3(.30,.24,.27),g*.72); }
       gl_FragColor=vec4(o,m0.a); }`, { tC: v(null), tD: v(null), uPx: v(new THREE.Vector2()), uRev: cu.uRev, uR: v(3), uInk: v(1) }); this.brush = 3;
     this.clouds = new Clouds(renderer, cu); this.env = new Env(renderer, this.comp);
     // what the effects layer needs: scene depth for soft edges and the same haze as the picture

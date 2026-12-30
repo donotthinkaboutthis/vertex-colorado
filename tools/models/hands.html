@@ -1,0 +1,9 @@
+<!doctype html><body style="margin:0"><script type="module">
+// looks at public/models/hands.bin on its own
+import * as THREE from 'three'; import { loadHands } from '/src/foot/hands.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.setClearColor('#9fb8c8'); r.autoClear = false;
+const K = await loadHands('/models/hands.bin'), s = new THREE.Scene(); s.add(new THREE.HemisphereLight('#e8f2ff', '#7a7d70', 1.7)); const d = new THREE.DirectionalLight('#fff2dc', 2.6); d.position.set(-3, 6, -2); s.add(d);
+const g = K.geo.clone(), C = g.attributes.color.array, S = g.attributes.aS.array, n = S.length / 2, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) col[i * 3 + k] = C[i * 3 + k] * (.3 + .7 * S[i * 2]) * (1 + S[i * 2 + 1] * .5); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); s.add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 20, specular: '#222' })));
+const V = JSON.parse(q.get('v') || '[[0,1.5,1,0,-0.06],[0,-1.5,1,0,-0.06],[0.7,0.5,1,0,-0.06],[2.6,0.5,1,0,-0.06],[2.4,0.6,0.3,0,0.2],[-1.57,0,0.3,0,0.2]]'), nx = Math.min(3, V.length), ny = Math.ceil(V.length / nx);
+V.forEach(([yaw, pit, z, x, zz], i) => { const cam = new THREE.PerspectiveCamera(22, (W / nx) / (H / ny), .01, 50), D = .75 / z, t = new THREE.Vector3(x, 0, zz); cam.position.set(t.x + Math.sin(yaw) * Math.cos(pit) * D, t.y + Math.sin(pit) * D, t.z - Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(t); const X = (i % nx) * W / nx, Y = H - H / ny * (1 + (i / nx | 0)); r.setViewport(X, Y, W / nx, H / ny); r.setScissor(X, Y, W / nx, H / ny); r.setScissorTest(true); r.render(s, cam); }); document.title = 'ok';
+</script></body>

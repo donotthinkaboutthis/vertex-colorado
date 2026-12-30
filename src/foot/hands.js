@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import { armMat } from './gear.js';
+// The arms in first person. The hand lies palm down with the fingers towards -z, the thumb of the right one towards -x. The left one is its mirror image. Fingers close until they touch what they hold.
+const V3 = THREE.Vector3, Qt = THREE.Quaternion, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), T0 = new V3(), T1 = new V3(), T2 = new V3(), T3 = new V3(), Q0 = new Qt(), Q1 = new Qt(), M0 = new THREE.Matrix4();
+const NB = 18, POSE = 20; // a pose: for the thumb and every finger sideways, then three joints
+
+export async function loadHands(url) {
+  const res = await fetch(url), b = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), h = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, h))), n = H.n; let o = 4 + h;
+  const q = new Uint16Array(b, o, n * 3); o += n * 6; o += (4 - o % 4) % 4; const N = new Int8Array(b, o, n * 4); o += n * 4; const C = new Uint8Array(b, o, n * 4); o += n * 4; const J = new Uint8Array(b, o, n * 4); o += n * 4; const W = new Uint8Array(b, o, n * 4); o += n * 4; const S = new Uint8Array(b, o, n * 4); o += n * 4; const I = new Uint16Array(b, o, H.i), P = new Float32Array(n * 3), M = new Float32Array(n * 3), K = new Float32Array(n * 3), A = new Float32Array(n * 2), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = H.lo[k] + q[i * 3 + k] / 65535 * H.sz[k]; M[i * 3 + k] = N[i * 4 + k] / 127; } c.setRGB(C[i * 4] / 255, C[i * 4 + 1] / 255, C[i * 4 + 2] / 255, THREE.SRGBColorSpace); K[i * 3] = c.r; K[i * 3 + 1] = c.g; K[i * 3 + 2] = c.b; A[i * 2] = S[i * 4] / 255; A[i * 2 + 1] = S[i * 4 + 1] / 255; }
+  const make = (s) => { const g = new THREE.BufferGeometry(), p = P.slice(), m = M.slice(), ix = I.slice(); if (s < 0) { for (let i = 0; i < n; i++) { p[i * 3] *= -1; m[i * 3] *= -1; } for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); g.setAttribute('aS', new THREE.BufferAttribute(A, 2)); g.setAttribute('aJ', new THREE.BufferAttribute(J, 4)); g.setAttribute('aW', new THREE.BufferAttribute(W, 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; };
+  return { geo: make(1), left: make(-1), joint: H.joint, tip: H.tip, rad: H.rad };
+}
+
+class Arm {
+  constructor(K, s) { // s: 1 right, -1 left
+    this.s = s; const f = (p) => new V3(p[0] * s, p[1], p[2]); this.J = K.joint.map(f); this.tip = K.tip.map(f); this.R = K.rad; this.X = Array.from({ length: NB }, () => new V3()); this.Q = Array.from({ length: NB }, () => new Qt()); this.E = Array.from({ length: 5 }, () => new V3()); this.u = this.J[0].distanceTo(this.J[1]); this.l = this.J[1].distanceTo(this.J[2]);
+    this.ax = []; this.sp = []; for (let k = 0; k < 5; k++) { const d = this.J[4 + k * 3].clone().sub(this.J[3 + k * 3]).normalize(), n = k ? new V3(0, -1, 0) : new V3(.62 * s, -.76, -.20); n.addScaledVector(d, -n.dot(d)).normalize(); this.ax.push(new V3().crossVectors(d, n).normalize()); this.sp.push(k ? new V3(0, -s, 0) : new V3(0, 0, s)); }
+    this.q = new Float32Array(NB * 4); this.t = new Float32Array(NB * 3); this.mesh = new THREE.Mesh(s > 0 ? K.geo : K.left, armMat(this.q, this.t)); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.shoulder = new V3(); }
+  fingers(pose, only = -1) { // from the hand outwards, X[2] and Q[2] are given
+    const { J, X, Q } = this; for (let k = 0; k < 5; k++) { if (only >= 0 && k !== only) continue; const o = k * 4; for (let j = 0; j < 3; j++) { const b = 3 + k * 3 + j, p = j ? b - 1 : 2; X[b].subVectors(J[b], J[p]).applyQuaternion(Q[p]).add(X[p]); Q[b].copy(Q[p]); if (!j) Q[b].multiply(Q0.setFromAxisAngle(this.sp[k], pose[o])); Q[b].multiply(Q0.setFromAxisAngle(this.ax[k], pose[o + 1 + j])); } const b = 5 + k * 3; this.E[k].subVectors(this.tip[k], J[b]).applyQuaternion(Q[b]).add(X[b]); } }
+  // the hand at p turned by q. The elbow goes towards pole, the shoulder follows if the hand is out of reach
+  set(p, q, pose, sh, pole) {
+    const { X, Q, u, l } = this; X[2].copy(p); Q[2].copy(q); this.fingers(pose); const S = X[0].copy(sh), D = T0.subVectors(p, S); let d = D.length(); const mx = (u + l) * .985; if (d > mx) { S.addScaledVector(D, (d - mx) / d); d = mx; D.setLength(d); } D.divideScalar(d); const a = clamp((u * u + d * d - l * l) / (2 * d), -u, u), h = Math.sqrt(Math.max(0, u * u - a * a)), N = T1.copy(pole).addScaledVector(D, -pole.dot(D)).normalize(); X[1].copy(S).addScaledVector(D, a).addScaledVector(N, h);
+    // the forearm turns with the hand, the upper arm with the forearm: no twist shows at the wrist
+    const swing = (b, from, to, w) => { T2.set(0, 0, 1).applyQuaternion(w); T3.subVectors(X[from], X[to]).normalize(); Q[b].copy(Q1.setFromUnitVectors(T2, T3)).multiply(w); }; swing(1, 1, 2, Q[2]); swing(0, 0, 1, Q[1]); this.flush(); }
+  flush() { const { J, X, Q, q, t } = this; for (let b = 0; b < NB; b++) { const Qb = Q[b]; q[b * 4] = Qb.x; q[b * 4 + 1] = Qb.y; q[b * 4 + 2] = Qb.z; q[b * 4 + 3] = Qb.w; T0.copy(J[b]).applyQuaternion(Qb); t[b * 3] = X[b].x - T0.x; t[b * 3 + 1] = X[b].y - T0.y; t[b * 3 + 2] = X[b].z - T0.z; } }
+}
+
+// the triangles of a hand as it lies now, for the other hand to rest on
+Arm.prototype.skin = function (p, q, pose) { this.X[2].copy(p); this.Q[2].copy(q); this.fingers(pose); for (const b of [0, 1]) { this.Q[b].copy(q); this.X[b].copy(this.J[b]).applyQuaternion(q).add(p); } this.flush(); const g = this.mesh.geometry, P = g.attributes.position.array, J = g.attributes.aJ.array, W = g.attributes.aW.array, ix = g.index.array, n = P.length / 3, o = new Float32Array(n * 3), out = []; for (let i = 0; i < n; i++) { T1.set(0, 0, 0); for (let k = 0; k < 3; k++) { const w = W[i * 4 + k] / 255; if (!w) continue; const b = J[i * 4 + k]; T0.fromArray(P, i * 3).applyQuaternion(this.Q[b]); T1.x += (T0.x + this.t[b * 3]) * w; T1.y += (T0.y + this.t[b * 3 + 1]) * w; T1.z += (T0.z + this.t[b * 3 + 2]) * w; } T1.toArray(o, i * 3); } for (let i = 0; i < ix.length; i += 3) { if (P[ix[i] * 3 + 2] > .01) continue; for (let k = 0; k < 3; k++) { const v = ix[i + k] * 3; out.push(o[v], o[v + 1], o[v + 2]); } } return new Float32Array(out); };
+
+// ---- touching: the triangles near a hand, sorted into small boxes ----
+class Near {
+  constructor(tris, at, r = .16, cell = .012, reach = .016) { this.c = cell; this.m = new Map(); const n = tris.length / 9; this.t = tris; for (let i = 0; i < n; i++) { const o = i * 9; let ok = true; const lo = [0, 0, 0], hi = [0, 0, 0]; for (let k = 0; k < 3; k++) { const a = tris[o + k], b = tris[o + 3 + k], c = tris[o + 6 + k]; lo[k] = Math.min(a, b, c) - reach; hi[k] = Math.max(a, b, c) + reach; const w = k ? (k === 1 ? at.y : at.z) : at.x; lo[k] = Math.max(lo[k], w - r); hi[k] = Math.min(hi[k], w + r); if (lo[k] >= hi[k]) ok = false; } if (!ok) continue; const L = lo.map((v) => Math.floor(v / cell)), H = hi.map((v) => Math.floor(v / cell)); for (let x = L[0]; x <= H[0]; x++) for (let y = L[1]; y <= H[1]; y++) for (let z = L[2]; z <= H[2]; z++) { const K = this.key(x, y, z); let a = this.m.get(K); if (!a) this.m.set(K, a = []); a.push(i); } } }
+  key(x, y, z) { return ((x + 512) * 1024 + y + 512) * 1024 + z + 512; }
+  dist(p) { const c = this.c, L = this.m.get(this.key(Math.floor(p.x / c), Math.floor(p.y / c), Math.floor(p.z / c))); if (!L) return 1; let b = 1; for (const i of L) { const d = ptri(p.x, p.y, p.z, this.t, i * 9); if (d < b) b = d; } return Math.sqrt(b); }
+}
+function ptri(px, py, pz, t, o) { // square of the distance from a point to a triangle
+  const ax = t[o], ay = t[o + 1], az = t[o + 2], ux = t[o + 3] - ax, uy = t[o + 4] - ay, uz = t[o + 5] - az, vx = t[o + 6] - ax, vy = t[o + 7] - ay, vz = t[o + 8] - az, wx = px - ax, wy = py - ay, wz = pz - az, uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, wu = wx * ux + wy * uy + wz * uz, wv = wx * vx + wy * vy + wz * vz, D = uu * vv - uv * uv, s = (vv * wu - uv * wv) / D, r = (uu * wv - uv * wu) / D, at = (a, b) => { const x = wx - a * ux - b * vx, y = wy - a * uy - b * vy, z = wz - a * uz - b * vz; return x * x + y * y + z * z; };
+  if (s >= 0 && r >= 0 && s + r <= 1) return at(s, r); const e = uu - 2 * uv + vv, k = clamp((vv - uv + wu - wv) / (e || 1e-12), 0, 1); return Math.min(at(clamp(wu / (uu || 1e-12), 0, 1), 0), at(0, clamp(wv / (vv || 1e-12), 0, 1)), at(k, 1 - k)); }
+export function soup(list, root) { // all corners of some meshes, seen from root
+  root.updateWorldMatrix(true, true); const inv = root.matrixWorld.clone().invert(), out = []; for (const m of list) { const p = m.geometry.attributes.position, ix = m.geometry.index; M0.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < ix.count; i++) { T0.fromBufferAttribute(p, ix.getX(i)).applyMatrix4(M0); out.push(T0.x, T0.y, T0.z); } } return new Float32Array(out); }
+
+export class Hands {
+  constructor(K) { this.arm = [new Arm(K, -1), new Arm(K, 1)]; this.group = new THREE.Group(); this.group.add(this.arm[0].mesh, this.arm[1].mesh); this.group.visible = false; }
+  // which way a hand has to be turned: f where the fingers point, n where the palm looks
+  static turn(f, n, out = new Qt()) { const z = T0.copy(f).normalize().negate(), y = T1.copy(n).addScaledVector(z, -n.dot(z)).normalize().negate(), x = T2.crossVectors(y, z); return out.setFromRotationMatrix(M0.makeBasis(x, y, z)); }
+  // Lays a hand on something. g: { p a spot in the palm, f, n, open how far the fingers start, thumb [sideways, bend], trig spot of the trigger, keep 1 if it stays where it is }. Gives { p, q, pose } seen from the gun
+  grasp(i, tris, g) {
+    const A = this.arm[i], s = A.s, q = Hands.turn(T3.set(...g.f), new V3(...g.n)), n = new V3(...g.n).normalize(), palm = new V3(-.002 * s, -.018, -.058), p = new V3(...g.p).sub(palm.clone().applyQuaternion(q)), near = new Near(tris, new V3(...g.p)), pose = new Float32Array(POSE); A.Q[2].copy(q);
+    const spots = [[-.022, -.004, -.082, .0145], [-.004, -.002, -.086, .0145], [.015, -.003, -.080, .014], [.031, -.006, -.068, .013], [-.018, -.010, -.034, .017], [.020, -.010, -.030, .016], [0, -.003, -.055, .017]].map(([x, y, z, r]) => [new V3(x * s, y, z).applyQuaternion(q), r]);
+    if (!g.keep) { const c = new V3(); p.addScaledVector(n, -.055); for (let k = 0; k < 90; k++) { let hit = false; for (const [v, r] of spots) if (near.dist(c.copy(p).add(v)) < r * .93) { hit = true; break; } if (hit) break; p.addScaledVector(n, .001); } }
+    p.addScaledVector(n, g.sink || 0); A.X[2].copy(p); const t = new V3(), touch = (k, j, slack) => { const b = 3 + k * 3 + j, a = A.X[b], e = j < 2 ? A.X[b + 1] : A.E[k], r0 = A.R[k][j], r1 = A.R[k][j + 1]; for (const u of j < 2 ? [.35, .7, 1] : [.35, .7, 1]) if (near.dist(t.lerpVectors(a, e, u)) < (r0 + (r1 - r0) * u) * slack) return true; return false; };
+    for (let k = 0; k < 5; k++) {
+      const o = k * 4; if (k === 1 && g.trig) { this.pull(A, pose, g.trig); continue; } const a = k ? [g.open ?? -.15, .05, .03] : [g.thumb?.[1] ?? -.2, 0, 0], go = k ? [1, 1.05, .75] : [.55, .8, .8], top = k ? [1.55, 1.75, 1.2] : [.75, .8, .9], done = [false, false, false]; pose[o] = k ? (g.fan ?? 0) * [0, -1, -.3, .4, 1.1][k] : g.thumb?.[0] ?? .3; const step = .035;
+      for (let w = 0; w < 60 && !(done[0] && done[1] && done[2]); w++) for (let j = 0; j < 3; j++) { if (done[j]) continue; a[j] += go[j] * step; if (a[j] > top[j]) { a[j] = top[j]; done[j] = true; } pose[o + 1] = a[0]; pose[o + 2] = a[1]; pose[o + 3] = a[2]; A.fingers(pose, k); let deep = -1; for (let m = j; m < 3; m++) if (touch(k, m, m === 2 ? .97 : .92)) { deep = m; break; } if (deep >= 0) { a[j] -= go[j] * step; for (let m = 0; m <= j; m++) done[m] = true; pose[o + 1] = a[0]; pose[o + 2] = a[1]; pose[o + 3] = a[2]; } }
+    }
+    return { p, q, pose };
+  }
+  pull(A, pose, at) { const w = new V3(...at); let b = 9, s = [0, .3, .5]; for (let x = -.35; x <= .36; x += .1) for (let y = -.5; y < 1.2; y += .08) for (let z = 0; z < 1.6; z += .08) { pose[4] = x; pose[5] = y; pose[6] = z; pose[7] = z * .55; A.fingers(pose, 1); const d = A.E[1].distanceTo(w) + Math.abs(x) * .004; if (d < b) { b = d; s = [x, y, z]; } } pose[4] = s[0]; pose[5] = s[1]; pose[6] = s[2]; pose[7] = s[2] * .55; }
+}

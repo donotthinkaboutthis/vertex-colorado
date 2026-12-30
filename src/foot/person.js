@@ -1,3 +1,5 @@
+import { Hands, loadHands } from './hands.js';
+import { LENS } from './frame.js';
 import * as THREE from 'three';
 import { canopy } from './body.js';
 import { Johnny } from '../people/johnny.js';
@@ -10,7 +12,7 @@ export const WALK = 4.8, RUN = 8.6;
 
 export class Person {
   constructor(pl, engine) {
-    this.p = pl; this.e = engine; this.w = engine.world; this.view = new THREE.Group(); this.f = new Johnny(engine.scene, this.view); this.hands = [new THREE.Object3D(), new THREE.Object3D()]; this.gunAt = new THREE.Group(); this.view.add(this.gunAt); engine.scene.add(this.view); this.view.visible = false; for (const h of this.hands) this.gunAt.add(h);
+    this.p = pl; this.e = engine; this.w = engine.world; this.view = new THREE.Group(); this.f = new Johnny(engine.scene); this.hands = [new THREE.Object3D(), new THREE.Object3D()]; this.gunAt = new THREE.Group(); this.view.add(this.gunAt); engine.scene.add(this.view); this.view.visible = false; for (const h of this.hands) this.gunAt.add(h); loadHands('./models/hands.bin').then((K) => { this.glove = new Hands(K); this.view.add(this.glove.group); this.p.gun?.ready(); }).catch((e) => console.warn('hands', e));
     this.dome = canopy(); this.dome.visible = false; engine.scene.add(this.dome); this.third = false; this.ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); this.reset(); engine.hold = (cam) => this.hold(cam);
   }
   shape(on) { if (this.solid === on || !this.f.on) return; this.solid = on; for (const m of this.f.parts) m.material = on ? this.f.s.mat : this.ghost; } // in first person only the shadow of the body is left
@@ -75,7 +77,7 @@ export class Person {
   camera(dt, k) {
     const p = this.p, c = p.cam, P = p.pos, E = this.e, cam = E.cam, gun = p.gun, z = gun && !p.gone ? gun.z : 0, third = this.third || p.gone, slow = cam.fov / 58 * (gun?.slow || 1); if (k.mx || k.my) { c.yaw -= k.mx * .0021 * slow; c.pitch = clamp(c.pitch - k.my * .0019 * slow, -1.5, 1.5); } c.shake = damp(c.shake, 0, 5.5, dt); if (k.wheel) this.wheel = (this.wheel || 0) + k.wheel;
     const ph = this.phase, b = this.bob * (1 - z * .85), eye = lerp(1.64, 1.02, this.crouch) - this.land * .28 - this.wet * 1.28 - (this.slide > 0 ? .25 : 0); this.eye = damp(this.eye, eye, 14, dt); const sp = p.speed, sh = c.shake * .06 + (this.sky === 1 ? Math.min(.012, sp * .00018) : 0), t = performance.now() * .001, yaw = c.yaw + (gun?.ry || 0), pt = clamp(c.pitch + (gun?.rx || 0), -1.55, 1.55); this.y = this.y === undefined || Math.abs(P.y - this.y) > 1.2 || !p.grounded ? P.y : damp(this.y, P.y, 16, dt);
-    const dir = B.set(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt)); let fov = 58 + (this.sprint ? 4 : 0) + (this.sky === 1 ? clamp((sp - 30) * .35, 0, 16) : 0), near = .045, roll = 0;
+    const dir = B.set(-Math.sin(yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(yaw) * Math.cos(pt)); let fov = 58 + (this.sprint ? 4 : 0) + (this.sky === 1 ? clamp((sp - 30) * .35, 0, 16) : 0), near = .03, roll = 0;
     if (!third) {
       A.set(P.x, this.y + this.eye + Math.sin(ph * 2) * .022 * b, P.z); const side = Math.cos(ph) * .016 * b; A.x += Math.cos(yaw) * side; A.z -= Math.sin(yaw) * side; if (this.sky === 1) A.y += .15; this.tiltK = damp(this.tiltK || 0, (this.sky ? this.lean * .5 : -k.x * .012 * (1 - z)) + (this.slide > 0 ? .07 : 0), 7, dt); roll = this.tiltK + Math.cos(ph) * .003 * b;
     } else {
@@ -85,7 +87,7 @@ export class Person {
     M.lookAt(A.set(0, 0, 0), dir, UP); cam.quaternion.setFromRotationMatrix(M); if (roll) cam.rotateZ(roll); lens(cam, c.fov, near); p.inTunnel = !!(p.surf.road && p.surf.road.flags & 2 && P.y < p.surf.terrain - 3); c.first = false;
   }
   // called right before the picture is drawn, when the camera has its final place
-  hold(cam) { const g0 = this.p.gun; if (g0?.shown) this.view.visible = true; else if (this.p.form !== 'foot') this.view.visible = false; if (!this.view.visible) return; this.view.position.copy(cam.position); this.view.quaternion.copy(cam.quaternion); const g = this.p.gun; if (g) { g.carry(this.gunAt, this.hands, this); g.m.pull = g.push > .25; this.f.first(this.gunAt, this.hands, g.m.root.visible && !g.shown ? g.m : null, !this.third && !this.p.gone && !g.shown && this.gunAt.visible); } this.view.updateMatrixWorld(true); }
+  hold(cam) { const g0 = this.p.gun; if (g0?.shown) this.view.visible = true; else if (this.p.form !== 'foot') this.view.visible = false; if (!this.view.visible) return; this.view.position.copy(cam.position); this.view.quaternion.copy(cam.quaternion); const g = this.p.gun; if (this.glove) this.glove.group.visible = false; if (g) { const k = g.shown ? 1 : Math.tan(cam.fov * Math.PI / 360) / Math.tan(LENS * Math.PI / 360); this.view.scale.set(k, k, 1); g.carry(this.gunAt, this.hands, this); if (this.glove && (this.third || this.p.gone || g.shown)) this.glove.group.visible = false; g.m.pull = g.push > .25; } this.view.updateMatrixWorld(true); }
   get steady() { return this.p.grounded && this.p.vf < 1; }
 }
 export function lens(cam, fov, near) { if (Math.abs(cam.fov - fov) > .02 || cam.near !== near) { cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); } }

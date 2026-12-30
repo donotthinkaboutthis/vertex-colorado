@@ -66,7 +66,7 @@ export function patch(mat, o) {
 #endif
  vSun=${o.noCast ? '1.' : (o.castAt ? `sunVis(${o.castAt})` : 'sunVis(vW)')}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define SOFT_AT (vW-uOrg)\n${COMMON}${NOISE}${PARS}\nvarying float vSun; varying vec3 vW; ${DET}${BRUSH}${o.fPars || ''}`)
-      .replace('#include <color_fragment>', (o.fColor || '#include <color_fragment>') + '\n diffuseColor.rgb=brush(diffuseColor.rgb);')
+      .replace('#include <color_fragment>', (o.fColor || '#include <color_fragment>') + (o.still ? '' : '\n diffuseColor.rgb=brush(diffuseColor.rgb);'))
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}\n if(uHQ>.5&&gN!=vec3(0.)) normal=normalize(normal+(viewMatrix*vec4(gN*.42,0.)).xyz);`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'}; gSun=directLight.color;`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIT}\n${o.fLight || ''}`)

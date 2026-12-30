@@ -1,28 +1,24 @@
 import * as THREE from 'three';
-import { B, N, NF, Pose, Body, Doll, axis, mul } from './bones.js';
+import { B, NF, Pose, Body, Doll, axis, mul } from './bones.js';
 import { CAST, Stage, meshOf } from './cast.js';
-// Johnny, the one you play. Recorded motion moves him, his feet and hands reach for what they stand on and hold. Row 0 is the whole body, row 1 the arms you see in first person.
+// Johnny, the one you play. Recorded motion moves him, his feet and hands reach for what they stand on and hold. What you see of him in first person is in src/foot/hands.js.
 const V3 = THREE.Vector3, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t) => t * t * (3 - 2 * t);
 const q1 = [0, 0, 0, 1], q2 = [0, 0, 0, 1], q3 = [0, 0, 0, 1], A = new V3(), C = new V3(), F = new V3(), Nn = new V3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), X1 = new V3();
-const HAND = [{ up: B.upL, fo: B.foL, ha: B.haL, f: 22, s: -1 }, { up: B.upR, fo: B.foR, ha: B.haR, f: 37, s: 1 }], ARM = new Set([B.upL, B.foL, B.haL, B.upR, B.foR, B.haR]); for (let i = N; i < NF; i++) ARM.add(i);
+const HAND = [{ up: B.upL, fo: B.foL, ha: B.haL, f: 22, s: -1 }, { up: B.upR, fo: B.foR, ha: B.haR, f: 37, s: 1 }];
 const LEGS = [[B.thL, B.caL, B.ftL, B.toL, -1], [B.thR, B.caR, B.ftR, B.toR, 1]];
 
 export class Johnny {
-  constructor(scene, view) { this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.view = view; this.joints = { mount: new THREE.Group() }; this.root.add(this.joints.mount); this.parts = []; this.on = false; this.ph = 0; this.t = 0; this.legK = [0, 0]; }
+  constructor(scene) { this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.joints = { mount: new THREE.Group() }; this.root.add(this.joints.mount); this.parts = []; this.on = false; this.ph = 0; this.t = 0; this.legK = [0, 0]; }
   start() {
-    const w = this.who = CAST.who[0]; this.s = new Stage(3, NF, CAST.col0, CAST.nrm0); this.m = meshOf(this.s, w, 0, 1); this.arms = meshOf(this.s, w, 0, 1, (b) => ARM.has(b)); this.arms.castShadow = false; for (let r = 0; r < 3; r++) this.s.look(r, [1, 1, 1], 0); this.m.geometry.attributes.aRow.array[0] = 0; this.arms.geometry.attributes.aRow.array[0] = 1; this.m.geometry.instanceCount = this.arms.geometry.instanceCount = 1; this.root.add(this.m); this.view.add(this.arms); this.arms.visible = false; this.parts = [this.m]; this.body = new Body(w); this.arm = new Body(w); this.pose = new Pose(); this.on = true;
+    const w = this.who = CAST.who[0]; this.s = new Stage(1, NF, CAST.col0, CAST.nrm0); this.m = meshOf(this.s, w, 0, 1); this.s.look(0, [1, 1, 1], 0); this.m.geometry.attributes.aRow.array[0] = 0; this.m.geometry.instanceCount = 1; this.root.add(this.m); this.parts = [this.m]; this.body = new Body(w); this.pose = new Pose(); this.on = true;
     // how each hand was drawn: which way the fingers run and where the palm looks
     const rp = w.rp, at = (b, v) => v.set(rp[b * 3], rp[b * 3 + 1], rp[b * 3 + 2]); for (const h of HAND) { const wr = at(h.ha, new V3()), mid = at(h.f + 6, new V3()), idx = at(h.f + 3, new V3()), pk = at(h.f + 12, new V3()), f = mid.clone().sub(wr).normalize(), ac = idx.sub(pk), n = new V3().crossVectors(f, ac).multiplyScalar(-h.s); n.addScaledVector(f, -n.dot(f)).normalize(); h.f0 = f; h.n0 = n; h.inv = new THREE.Matrix4().makeBasis(f, n, new V3().crossVectors(f, n)).invert(); h.palm = f.clone().multiplyScalar(.088).addScaledVector(n, .022); h.ax = new V3().crossVectors(f, n).normalize(); const t0 = at(h.f, new V3()), t1 = at(h.f + 2, new V3()).sub(t0).normalize(); h.tx = new V3().crossVectors(t1, n).normalize(); }
   }
   // puts a palm somewhere. to: middle of the palm, f: where the fingers point, n: where the palm looks, curl: per finger from the index on, thumb
   hand(b, i, to, f, n, curl, thumb, pole, k = 1) {
-    const h = HAND[i], D = b.D; Nn.copy(n).addScaledVector(f, -n.dot(f)).normalize(); M1.makeBasis(f, Nn, X1.crossVectors(f, Nn)).multiply(h.inv); Q.setFromRotationMatrix(M1); C.copy(h.palm).applyQuaternion(Q); if (b === this.arm) this.lean(b, h, to.x - C.x, to.y - C.y, to.z - C.z); b.reach(h.up, h.fo, h.ha, to.x - C.x, to.y - C.y, to.z - C.z, pole.x, pole.y, pole.z, k, NF);
+    const h = HAND[i], D = b.D; Nn.copy(n).addScaledVector(f, -n.dot(f)).normalize(); M1.makeBasis(f, Nn, X1.crossVectors(f, Nn)).multiply(h.inv); Q.setFromRotationMatrix(M1); C.copy(h.palm).applyQuaternion(Q); b.reach(h.up, h.fo, h.ha, to.x - C.x, to.y - C.y, to.z - C.z, pole.x, pole.y, pole.z, k, NF);
     // half of the turn of the hand already happens in the forearm
     const o = h.fo * 4, rp = b.who.rp; Q2.set(D[o], D[o + 1], D[o + 2], D[o + 3]); if (k < 1) { const e = h.ha * 4; Q.slerp(X2.set(D[e], D[e + 1], D[e + 2], D[e + 3]), 1 - k); } const rel = X2.copy(Q2).invert().premultiply(Q); A.set(b.X[h.ha * 3] - b.X[h.fo * 3], b.X[h.ha * 3 + 1] - b.X[h.fo * 3 + 1], b.X[h.ha * 3 + 2] - b.X[h.fo * 3 + 2]).normalize(); let tw = 2 * Math.atan2(rel.x * A.x + rel.y * A.y + rel.z * A.z, rel.w); tw = wrap(tw); b.about(h.fo, A.x, A.y, A.z, tw * .5, NF); b.turn(h.ha, [Q.x, Q.y, Q.z, Q.w], NF); this.curl(b, i, curl, thumb);
-  }
-  lean(b, h, x, y, z) { // your own arms: the shoulder, which nobody sees, follows a hand that is too far away
-    const X = b.X, rp = b.who.rp, len = (p, q) => Math.hypot(rp[p * 3] - rp[q * 3], rp[p * 3 + 1] - rp[q * 3 + 1], rp[p * 3 + 2] - rp[q * 3 + 2]), u = h.up * 3, dx = x - X[u], dy = y - X[u + 1], dz = z - X[u + 2], d = Math.hypot(dx, dy, dz), e = d - (len(h.up, h.fo) + len(h.fo, h.ha)) * .97; if (e <= 0) return;
-    const k = e / d; for (const j of [h.up, h.fo, h.ha, ...Array.from({ length: 15 }, (_, i) => h.f + i)]) { X[j * 3] += dx * k; X[j * 3 + 1] += dy * k; X[j * 3 + 2] += dz * k; }
   }
   curl(b, i, curl, thumb) { const h = HAND[i]; for (let g = 0; g < 5; g++) { let a = 0; for (let j = 0; j < 3; j++) { const c = g ? curl[g - 1] : thumb, k = h.f + g * 3 + j; a = g ? c * [.62, .95, .7][j] : c * [.35, .55, .75][j]; const e = b.D, p = (j ? k - 1 : h.ha) * 4; X1.copy(g ? h.ax : h.tx).applyQuaternion(Q2.set(e[p], e[p + 1], e[p + 2], e[p + 3])); b.turn(k, [e[p], e[p + 1], e[p + 2], e[p + 3]], NF); b.about(k, X1.x, X1.y, X1.z, a, NF); } } }
   // ---- seen from outside ----
@@ -53,13 +49,6 @@ export class Johnny {
   grip(b, m, g, left, pr, pl) {
     const dir = (x, y, z, v) => v.set(x, y, z).transformDirection(m); C2.set(...(g.hand || [.019, -.036, .030])).applyMatrix4(m); this.hand(b, 1, C2, dir(-.10, -.16, -1, F), dir(-1, 0, .05, Nn2), [g.pull ? .75 : .42, .98, 1.02, 1.05], .55, pr);
     const L = left || g.left, H = g.hold || 0, mix = (F0, N0) => { if (H > .01) { F0.lerp(dir(.35, .30, -.88, F2b), H).normalize(); N0.lerp(dir(.95, 0, .3, F3b), H).normalize(); } }; if (g.pistol) { C2.set(L[0] - .012, L[1] + .006, L[2] - .002).applyMatrix4(m); dir(.32, -.10, -.94, F); dir(.94, .05, .3, Nn2); mix(F, Nn2); this.hand(b, 0, C2, F, Nn2, [1.0, 1.05, 1.1, 1.1], .35, pl); } else if (g.low || g.own || g.stub) { C2.set(L[0] - .014, L[1], L[2] + .012).applyMatrix4(m); dir(.30, .10, -.95, F); dir(.97, 0, .25, Nn2); mix(F, Nn2); this.hand(b, 0, C2, F, Nn2, [1.1, 1.15, 1.2, 1.2], .5, pl); } else { C2.set(L[0] - .004, L[1] + .002, L[2] + .01).applyMatrix4(m); dir(.80, .12, -.58, F); dir(.10, .99, .05, Nn2); mix(F, Nn2); this.hand(b, 0, C2, F, Nn2, [1.0, 1.05, 1.1, 1.1], .55, pl); }
-  }
-  // ---- your own arms ----
-  // at: the gun in front of the eyes, null when the hands are free. hands: two markers with a place and a turn
-  first(at, hands, g, on) {
-    const a = this.arms; if (!this.on) return; a.visible = on; if (!on) return; const b = this.arm, rp = this.who.rp, D = b.D, dy = -(rp[B.upR * 3 + 1] + .27), dz = (g ? .13 : .06) - rp[B.upR * 3 + 2]; for (let i = 0; i < NF; i++) { D[i * 4] = D[i * 4 + 1] = D[i * 4 + 2] = 0; D[i * 4 + 3] = 1; b.X[i * 3] = rp[i * 3]; b.X[i * 3 + 1] = rp[i * 3 + 1] + dy; b.X[i * 3 + 2] = rp[i * 3 + 2] + dz; }
-    const pr = F2.set(1, -.75, .3), pl = F3.set(-1, -.7, .2); if (g) { at.updateMatrix(); const l = hands[0].position; this.grip(b, at.matrix, g, [l.x, l.y, l.z], pr, pl); } else hands.forEach((h, i) => { h.updateMatrix(); const sd = i ? 1 : -1; this.hand(b, i, C2.copy(h.position), F.set(-sd * .15, .15, -1).normalize().applyQuaternion(h.quaternion), Nn2.set(-sd * .5, -1, 0).normalize().applyQuaternion(h.quaternion), h.fist ? [1.2, 1.2, 1.2, 1.2] : [.25, .3, .35, .4], h.fist ? .7 : .2, i ? pr : pl); });
-    this.s.put(1, b, 0, 0, 0, 1); this.s.tex.needsUpdate = true;
   }
   // ---- giving out ----
   fall(X, Y, Z, V) { this.doll = this.on ? new Doll(this.body, X, Y, Z, V.x * .8, V.y, V.z * .8) : null; this.holdB = this.on ? new Body(this.who) : null; if (this.doll) { this.holdB.D.set(this.body.D); this.holdB.X.set(this.body.X); this.doll.stiff = .8; } }
