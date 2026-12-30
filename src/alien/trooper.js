@@ -1,32 +1,10 @@
 import * as THREE from 'three';
-import { Part, hex } from '../player/build.js';
 import { K } from '../player/fx.js';
 import { reach } from '../foot/body.js';
-import { VEIN } from './models.js';
 // Soldiers on two legs, a head taller than you. They keep their distance, step aside and fire in bursts. Every arm, leg and head is hit on its own and comes off.
 const V3 = THREE.Vector3, R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), GREEN = [.50, 1.9, .20], HOT = [2.8, .5, 1.6], SIZE = 1.17, G = 16;
-const PLUM = hex('#4a2866'), MAUVE = hex('#7a4f9e'), DARK = hex('#24142f'), BONE = hex('#e9dcc8'), FLESH = hex('#a05a86'), HULL = hex('#6a6180'), HULL2 = hex('#4a4260'), EDGE = hex('#a79cc0'), LAMP = hex('#1c3a10'), RAW = hex('#2f6a1c');
 export const PARTS = ['torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR', 'gun'], SIDED = { armL: 'arm', armR: 'arm', foreL: 'fore', foreR: 'fore', thighL: 'thigh', thighR: 'thigh', shinL: 'shin', shinR: 'shin' };
 const TREE = { head: ['head'], armL: ['armL', 'foreL'], armR: ['armR', 'foreR', 'gun'], foreL: ['foreL'], foreR: ['foreR', 'gun'], thighL: ['thighL', 'shinL'], thighR: ['thighR', 'shinR'], shinL: ['shinL'], shinR: ['shinR'] }, TOUGH = { head: 56, arm: 48, fore: 40, thigh: 62, shin: 52 };
-
-// ---- shapes: every part hangs from its own joint ----
-export function shapes() {
-  const S = {}, mk = (n, f) => { const p = new Part(); f(p); S[n] = p.geo(); };
-  mk('torso', (p) => {
-    p.limb([[0, -.17, 0, .10, .085], [0, -.08, 0, .155, .11], [0, .02, 0, .125, .09], [0, .14, -.005, .135, .10], [0, .28, -.01, .205, .13], [0, .40, 0, .215, .12], [0, .47, .01, .10, .085]], (i) => (i < 2 ? HULL2 : i < 4 ? PLUM : MAUVE), { n: 12 }); p.ball(0, .50, 0, .068, .06, .068, RAW, { n: 8, m: 4, glow: 2 }); // what shows once the head is gone
-    for (const s of [1, -1]) { p.ball(s * .205, .375, 0, .062, .062, .062, RAW, { n: 7, m: 4, glow: 2 }).ball(s * .092, -.12, 0, .072, .06, .072, RAW, { n: 7, m: 4, glow: 2 }); p.soft(s * .245, .43, .0, .17, .10, .20, .04, HULL, { tf: .8 }); p.tube([[s * .15, .47, .08, .03, .03], [s * .20, .56, .17, .022, .022], [s * .19, .66, .24, .006, .006]], BONE, { n: 5 }); }
-    p.soft(0, .29, -.115, .25, .20, .07, .035, HULL, { tb: .8 }); p.ball(0, .29, -.150, .045, .055, .03, LAMP, { n: 8, m: 5, glow: 1 }); for (let i = 0; i < 4; i++) p.box(0, .02 + i * .055, -.112 + i * .003, .10 - Math.abs(i - 1.5) * .012, .022, .02, FLESH); for (let i = 0; i < 6; i++) p.box(0, .02 + i * .085, .115 + Math.sin(i * .7) * .012, .035, .04, .05, i % 2 ? BONE : VEIN, { ty: .6 }); p.soft(0, -.10, 0, .25, .06, .20, .02, DARK); });
-  mk('head', (p) => { // long skull, four eyes, a jaw with teeth
-    p.limb([[0, -.03, .01, .046, .05], [0, .05, 0, .052, .056]], FLESH, { n: 8 }); p.ball(0, .13, .045, .098, .115, .175, (i) => (i > 3 ? PLUM : FLESH), { n: 12, m: 7 }).ball(0, .16, .20, .072, .080, .13, PLUM, { n: 10, m: 6 }).ball(0, .185, .325, .042, .045, .08, MAUVE, { n: 8, m: 5 }); p.soft(0, .045, -.095, .10, .05, .10, .02, FLESH, { tf: .7 }); for (let i = 0; i < 5; i++) p.box((i - 2) * .017, .076, -.142, .008, .020, .008, BONE, { tx: .4 });
-    for (const s of [1, -1]) { p.ball(s * .055, .125, -.105, .030, .021, .022, LAMP, { n: 8, m: 5, glow: 1 }).ball(s * .078, .160, -.070, .017, .013, .016, LAMP, { n: 6, m: 4, glow: 1 }); p.tube([[s * .06, .10, -.10, .022, .012], [s * .092, .145, -.03, .020, .012], [s * .085, .20, .08, .012, .010]], HULL2, { n: 5 }); } });
-  const cap = (p, y, r) => p.ball(0, y, 0, r, r * .8, r, RAW, { n: 6, m: 4, glow: 2 });
-  mk('arm', (p) => { p.limb([[0, .03, 0, .062, .066], [0, -.10, 0, .058, .062], [0, -.24, 0, .044, .048], [0, -.29, 0, .046, .050]], (i) => (i ? PLUM : MAUVE), { n: 8 }); p.soft(0, -.10, .0, .13, .13, .145, .03, HULL2); cap(p, -.30, .040); cap(p, .02, .05); });
-  mk('fore', (p) => { p.limb([[0, .02, 0, .046, .050], [0, -.08, 0, .054, .058], [0, -.22, 0, .034, .038]], FLESH, { n: 8 }); p.soft(0, -.10, .03, .10, .15, .07, .025, HULL); p.tube([[0, -.02, .05, .02, .02], [0, .06, .12, .012, .012], [0, .12, .17, .003, .003]], BONE, { n: 5 }); p.ball(0, -.27, -.01, .036, .045, .045, DARK, { n: 7, m: 5 }); for (let i = 0; i < 3; i++) p.tube([[(i - 1) * .022, -.30, -.02, .011, .012], [(i - 1) * .028, -.335, -.04, .010, .010], [(i - 1) * .026, -.355, -.07, .004, .004]], BONE, { n: 5 }); cap(p, .01, .038); });
-  mk('thigh', (p) => { p.limb([[0, .03, 0, .082, .090], [0, -.12, 0, .086, .094], [0, -.32, 0, .058, .064], [0, -.43, 0, .056, .060]], (i) => (i < 1 ? HULL2 : PLUM), { n: 9 }); p.soft(0, -.17, -.045, .13, .22, .10, .035, HULL); cap(p, -.44, .05); cap(p, .02, .065); });
-  mk('shin', (p) => { p.limb([[0, .01, 0, .056, .060], [0, -.12, .012, .064, .072], [0, -.30, 0, .042, .046], [0, -.40, 0, .044, .048]], FLESH, { n: 8 }); p.soft(0, -.05, -.045, .115, .17, .07, .03, HULL); p.soft(0, -.20, -.04, .085, .16, .05, .02, HULL2); p.soft(0, -.425, -.05, .105, .055, .25, .025, DARK, { tf: .8 }); for (let i = -1; i < 2; i++) p.tube([[i * .034, -.425, -.16, .016, .016], [i * .044, -.435, -.215, .010, .010], [i * .046, -.447, -.245, .003, .003]], BONE, { n: 5 }); cap(p, 0, .046); });
-  mk('gun', (p) => { p.soft(0, .02, -.05, .05, .085, .30, .018, DARK); p.soft(0, .05, -.24, .042, .05, .22, .015, HULL2); p.cyl(0, .035, -.42, .018, .22, 'z', EDGE, { s: 8 }); for (let i = 0; i < 3; i++) p.cyl(0, .035, -.38 - i * .055, .030, .016, 'z', HULL, { s: 8 }); p.cyl(0, .035, -.535, .021, .02, 'z', LAMP, { s: 8, glow: 4 }); p.ball(0, .085, -.06, .024, .024, .07, LAMP, { n: 7, m: 4, glow: 2 }); p.soft(0, .0, .15, .035, .10, .12, .015, HULL2); p.box(0, -.055, .01, .028, .10, .04, DARK, { rx: -.3 }); });
-  return S;
-}
 
 // ---- one skeleton is posed for each of them in turn ----
 const J = (() => { const o = {}, j = (n, p, x, y, z) => { const q = o[n] = new THREE.Object3D(); q.position.set(x, y, z); if (p) o[p].add(q); }; j('root', null, 0, 0, 0); j('hip', 'root', 0, .95, 0); j('torso', 'hip', 0, .06, 0); j('head', 'torso', 0, .50, 0); j('gun', 'torso', .10, .28, -.30); for (const [n, s] of [['L', -1], ['R', 1]]) { j('arm' + n, 'torso', s * .235, .375, 0); j('fore' + n, 'arm' + n, 0, -.30, 0); j('thigh' + n, 'hip', s * .092, -.05, 0); j('shin' + n, 'thigh' + n, 0, -.44, 0); } return o; })();

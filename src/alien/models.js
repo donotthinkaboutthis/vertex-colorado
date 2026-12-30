@@ -20,23 +20,6 @@ function pipe(p, P, col, { n = 7, glow = 0, rib = null, flat = 1, up = [0, 1, 0]
 const spin = (a, r, y, k = 0) => [Math.cos(a) * r, y, Math.sin(a) * r, k];
 const lathe = (p, P, n, col, o = {}) => p.skin(P.map(([r, y], i) => Array.from({ length: n }, (_, j) => { const a = (j + .5) / n * T, k = Math.max(.001, r) * (o.rib ? o.rib(j, i) : 1); return [Math.cos(a) * k, y, Math.sin(a) * k]; })), col, o);
 
-// ---- a crawler: six legs, a glowing row of spots along the back and a stinger held over it ----
-export function crawler() {
-  const p = new Part(), two = (a, b) => (i) => (i < 2 ? a : b);
-  p.ball(0, 1.02, .78, .66, .54, .92, two(FLESH, PLUM), { n: 10, m: 6 }).ball(0, 1.06, -.30, .54, .48, .66, two(FLESH, PLUM), { n: 10, m: 6 }).ball(0, 1.12, -1.12, .47, .37, .55, two(FLESH, MAUVE), { n: 10, m: 6 });
-  for (const s of [1, -1]) {
-    p.ball(s * .21, 1.32, -1.44, .15, .15, .13, LAMP, { n: 7, m: 4, glow: 1 }).ball(s * .40, 1.17, -1.27, .09, .10, .09, LAMP, { n: 6, m: 4, glow: 1 });
-    pipe(p, [[s * .24, .98, -1.42, .10], [s * .44, .90, -1.78, .085], [s * .34, .82, -2.10, .055], [s * .10, .80, -2.26, .012]], BONE, { n: 5, glow: s > 0 ? 17 : 18 });
-    pipe(p, [[s * .34, 1.42, -.92, .10], [s * .52, 1.70, -.62, .065], [s * .56, 1.92, -.20, .012]], BONE, { n: 5 });
-    for (let k = 0; k < 3; k++) { const z = (k - 1) * .58, g = 10 + k * 2 + (s > 0 ? 0 : 1); pipe(p, [[s * .40, 1.02, z, .17], [s * .86, 1.46, z * 1.25, .13], [s * 1.12, 1.52, z * 1.45, .14], [s * 1.36, .80, z * 1.75, .085], [s * 1.58, .0, z * 2.0, .018]], (i) => (i > 1 ? DARK : PLUM), { n: 5, glow: g }); }
-  }
-  for (const [y, z, r] of [[1.50, .25, .11], [1.56, .62, .15], [1.55, 1.00, .15], [1.42, 1.36, .11]]) p.ball(0, y, z, r, r * .55, r * 1.35, LAMP, { n: 7, m: 4, glow: 2 });
-  for (const s of [1, -1]) for (const [y, z] of [[1.34, .42], [1.38, .84]]) p.ball(s * .42, y, z, .08, .07, .12, LAMP, { n: 6, m: 4, glow: 2 });
-  pipe(p, [[0, 1.05, 1.52, .26], [0, 1.30, 2.05, .19], [0, 1.88, 2.36, .15], [0, 2.44, 2.12, .13], [0, 2.66, 1.66, .15]], (i) => (i % 2 ? DARK : PLUM), { n: 6, glow: 16 });
-  p.ball(0, 2.64, 1.44, .22, .20, .26, LAMP, { n: 7, m: 4, glow: 16.5 }); pipe(p, [[0, 2.60, 1.24, .09], [0, 2.44, .98, .012]], BONE, { n: 5, glow: 16 });
-  return p.geo();
-}
-
 // ---- the flying saucer ----
 export function saucer() {
   const p = new Part(), n = 28, pan = (i, j) => (j % 7 === 0 ? HULL2 : i > 4 ? HULL : i > 2 ? HULL2 : DARK);

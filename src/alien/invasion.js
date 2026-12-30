@@ -1,3 +1,4 @@
+import { loadPack } from '../player/pack.js';
 import * as THREE from 'three';
 import { K } from '../player/fx.js';
 import { C } from '../world/format.js';
@@ -13,13 +14,14 @@ import { Hud } from './hud.js';
 // All places are absolute map metres. Only the town you are close to is alive, the others are just a tower with a beam above it.
 const V3 = THREE.Vector3, R = Math.random, T = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), KIND = { crawl: crawler, walk: walker, disc: saucer, troop: trooper }, FIX = { crawl: 4, troop: 7, pod: 6, disc: 12, walk: 20 };
 const A = new V3(), B = new V3(), D = new V3(), Z0 = new V3(), P = new V3(), S = new V3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E = new THREE.Euler(), M = new THREE.Matrix4(), _s = {}, _h = {};
+const PACK = await loadPack('./models/alien.bin'); // soldiers and creatures, made in tools/models/alien.py
 const BODY = { mech: [1.3, 1.6, .2, 7.2], car: [2.36, .94, 0, 1.35], jet: [6.6, 4.4, -.6, 1.9], foot: [.28, .28, 0, 1.78] }, MID = { mech: 4.2, car: .7, jet: .7, foot: 1.15 }; // the player: half length, half width, bottom, top, and the height others aim at
 const PODS = 5, WAKE = { low: 2300, jet: 4300 }, SLEEP = 6000;
 
 export class Invasion {
   constructor(engine, fx, life, sound, player, arms, ui, saved) {
     Object.assign(this, { e: engine, w: engine.world, fx, life, sound, pl: player, arms, T: arms.T, ui }); arms.inv = arms.T.inv = this; const s = engine.scene, H = (geo, mat, n) => new Herd(s, geo, mat, n);
-    this.herd = { crawl: H(shape.crawler(), crawlMat, 26), hood: H(shape.hood(), bodyMat, 6), thigh: H(shape.thigh(), bodyMat, 18), shin: H(shape.shin(), bodyMat, 18), foot: H(shape.foot(), bodyMat, 18), disc: H(shape.saucer(), bodyMat, 10), hive: H(shape.hive(), hiveMat, 4), pod: H(shape.pod(), bodyMat, 8) }; const parts = trooper.shapes(); for (const k in parts) this.herd['t_' + k] = H(parts[k], bodyMat, k === 'torso' || k === 'head' || k === 'gun' ? 34 : 60); this.gibs = [];
+    this.herd = { crawl: H(PACK.crawl, crawlMat, 26), hood: H(shape.hood(), bodyMat, 6), thigh: H(shape.thigh(), bodyMat, 18), shin: H(shape.shin(), bodyMat, 18), foot: H(shape.foot(), bodyMat, 18), disc: H(shape.saucer(), bodyMat, 10), hive: H(shape.hive(), hiveMat, 4), pod: H(shape.pod(), bodyMat, 8) }; const { crawl: _, ...parts } = PACK; for (const k in parts) this.herd['t_' + k] = H(parts[k], bodyMat, k === 'torso' || k === 'head' || k === 'gun' ? 34 : 60); this.gibs = [];
     this.feelers = new Feelers(s, 40); this.lights = new Lights(engine, 90); this.cones = new Cones(engine, 10); this.hud = new Hud();
     const k = this.w.meta, at = (la, lo) => [(lo - k.lon0) * k.kx, (k.lat0 - la) * k.kz]; this.on = saved.on !== false; const free = new Set(saved.free || []);
     this.towns = TOWNS.map(([name, la, lo, ga, go, lv]) => { const [x, z] = at(la, lo), max = LEVELS[lv].hp, t = { name, x, z, gate: at(ga, go), lv, free: free.has(name), hive: null }; t.hive = { foe: true, kind: 'hive', mid: 0, town: t, X: x, Z: z, y: 0, Y: 0, r: 9, hp: max * clamp(saved.hp?.[name] ?? 1, .05, 1), max, flash: 0, charge: 0, orb: 3, whip: 2, ph: lv * 2.1, seen: 0, arms: [] }; return t; });
