@@ -62,7 +62,7 @@ export class Shoot {
     if (!S.quiet) { const x = p.pos.x, z = p.pos.z; if (!(this.fear > performance.now())) { this.fear = performance.now() + 900; p.life.scare(x, z, 38); } p.inv?.heard(x, z, 90); }
   }
   land(h, S, L, d) { // one bullet arrives. Returns 0 nothing, 1 a hit, 2 the head, 3 a kill
-    if (h.k === 'none') return 0; let dmg = S.dmg * (L > S.fall ? lerp(1, .42, clamp((L - S.fall) / (S.fall * 1.5), 0, 1)) : 1); const a = this.arms, live = (h.dead = false, h.k === 'alien') || h.k === 'man' || h.k === 'ski' || h.k === 'car', o = h.o, was = o?.dead; a.dir.copy(d); if (h.k === 'bld' || h.k === 'mark') dmg *= .16; else if (h.k === 'car') dmg *= .5; else if (h.k === 'alien' && (o.kind === 'hive' || o.kind === 'walk')) dmg *= .6; const head = h.part === 'head';
+    if (h.k === 'none') return 0; let dmg = S.dmg * (L > S.fall ? lerp(1, .42, clamp((L - S.fall) / (S.fall * 1.5), 0, 1)) : 1); const a = this.arms, live = (h.dead = false, h.k === 'alien') || h.k === 'man' || h.k === 'ski' || h.k === 'car' || h.k === 'animal', o = h.o, was = o?.dead; a.dir.copy(d); if (h.k === 'bld' || h.k === 'mark') dmg *= .16; else if (h.k === 'car') dmg *= .5; else if (h.k === 'alien' && (o.kind === 'hive' || o.kind === 'walk')) dmg *= .6; const head = h.part === 'head';
     a.strike(h, dmg, h.x, h.y, h.z); return !live ? 0 : (o.dead && !was) || h.dead ? 3 : head ? 2 : 1;
   }
   shell(S, m, o, sp, skip) { // rockets and grenades fly on their own from here

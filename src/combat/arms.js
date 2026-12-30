@@ -51,7 +51,7 @@ export class Arms {
     this.fly(dt); this.wreck.update(dt); this.sinking(dt); this.hud.update(dt, this, live, H, input);
   }
   assist(S, h, o, skip) { // a little pull towards aliens, cars and people close to the cross
-    if (h.k === 'car' || h.k === 'man' || h.k === 'ski' || h.k === 'alien') return; const lim = this.steady ? .035 : .014; let best = null, bs = 1; const test = (c, k, y, r) => { if (c.X === undefined || c.dead) return; const x = c.X - o.x, yy = c.Y + y - o.y, z = c.Z - o.z, t = x * this.dir.x + yy * this.dir.y + z * this.dir.z; if (t < skip || t > h.d + 4 || t > (S.reach || 900)) return; const m = Math.sqrt(Math.max(0, x * x + yy * yy + z * z - t * t)), q = Math.max(0, m - r) / (t * lim + .3); if (q < bs) { bs = q; best = [c, k, t, y]; } };
+    if (h.k === 'car' || h.k === 'man' || h.k === 'ski' || h.k === 'alien' || h.k === 'animal') return; const lim = this.steady ? .035 : .014; let best = null, bs = 1; const test = (c, k, y, r) => { if (c.X === undefined || c.dead) return; const x = c.X - o.x, yy = c.Y + y - o.y, z = c.Z - o.z, t = x * this.dir.x + yy * this.dir.y + z * this.dir.z; if (t < skip || t > h.d + 4 || t > (S.reach || 900)) return; const m = Math.sqrt(Math.max(0, x * x + yy * yy + z * z - t * t)), q = Math.max(0, m - r) / (t * lim + .3); if (q < bs) { bs = q; best = [c, k, t, y]; } };
     for (const c of this.inv.crawl) test(c, 'alien', 0, 1); for (const c of this.inv.troop) test(c, 'alien', 0, .6); for (const c of this.inv.disc) test(c, 'alien', 0, 6); if (!best) for (const c of this.life.cars) test(c, 'car', .8, 1.2); if (!best) for (const c of this.life.people) test(c, 'man', 1, .5); if (!best) for (const c of this.life.skiers) test(c, 'ski', 1, .5); if (best) { const [c, k, t, y] = best; h.o = c; h.k = k; h.d = t; h.x = c.X; h.y = c.Y + y; h.z = c.Z; }
   }
 
@@ -82,7 +82,7 @@ export class Arms {
   tint(t, b) { const c = t.bld.col; return [(c[b * 3] / 255) ** 2.2, (c[b * 3 + 1] / 255) ** 2.2, (c[b * 3 + 2] / 255) ** 2.2]; }
   // a direct hit on one thing
   harm(h, dmg, from, power, dir) {
-    if (h.k === 'alien') this.inv.hit(h.o, dmg, this.pl.pos, power, h.part, h); else if (h.k === 'bld') this.damage(h.t, h.b, dmg, from, 0, dir || this.way.copy(from).sub(this.pl.pos).normalize()); else if (h.k === 'car') { this.shoot(h, dmg); this.carHit(h.o, dmg, this.pl.pos, power); } else if (h.k === 'man' || h.k === 'ski') this.shot(h, dmg, power); else if (h.k === 'fallen') { h.o.D?.hit(h.x, h.y, h.z, this.dir.x * 3.4, 1, this.dir.z * 3.4); this.bleed(h, h.o.who, h.o.D.o); } else if (h.k === 'tree') { const k = h.o.d.aT.array[h.b * 4 + 3]; if (k && R() < dmg / 30) this.wreck.tree(h.o, h.t, h.b, this.pl.pos, false); } else if (h.k === 'mark') this.mark(h.o, dmg);
+    if (h.k === 'alien') this.inv.hit(h.o, dmg, this.pl.pos, power, h.part, h); else if (h.k === 'bld') this.damage(h.t, h.b, dmg, from, 0, dir || this.way.copy(from).sub(this.pl.pos).normalize()); else if (h.k === 'car') { this.shoot(h, dmg); this.carHit(h.o, dmg, this.pl.pos, power); } else if (h.k === 'man' || h.k === 'ski') this.shot(h, dmg, power); else if (h.k === 'fallen') { h.o.D?.hit(h.x, h.y, h.z, this.dir.x * 3.4, 1, this.dir.z * 3.4); this.bleed(h, h.o.who, h.o.D.o); } else if (h.k === 'tree') { const k = h.o.d.aT.array[h.b * 4 + 3]; if (k && R() < dmg / 30) this.wreck.tree(h.o, h.t, h.b, this.pl.pos, false); } else if (h.k === 'mark') this.mark(h.o, dmg); else if (h.k === 'pump') this.town.hit(h.o, dmg, this); else if (h.k === 'animal') { if (this.wild.hit(h.o, dmg * (h.part === 'head' ? 2.4 : 1), this.dir)) h.dead = true; }
   }
   // a bullet meets a person: where it lands decides what happens
   shot(h, dmg, power) {
@@ -127,7 +127,7 @@ export class Arms {
     for (const c of [...this.life.cars]) { if (c.X === undefined) continue; const d = Math.hypot(c.X - p.x, c.Y - p.y, c.Z - p.z) - this.life.models[c.m].len * .25; if (d > r * 1.15) continue; const f = Math.max(.15, 1 - d / (r * 1.3)); this.at(Math.max(0, d) * .010 + (small ? .08 + R() * .22 : R() * .06), () => { if (this.life.cars.includes(c)) { const q = dmg * f; if (q > 12) { const m = this.life.models[c.m], [a, , z] = local(p.x, 0, p.z, c.X, 0, c.Z, c.yaw || 0); c.dents = addDent(c.dents, clamp(a, -m.wide, m.wide), .7, clamp(z, -m.len / 2, m.len / 2), clamp(q * .003, .05, .4)); } } if (this.life.cars.includes(c)) this.carHit(c, dmg * f, p, 9 + Math.min(20, r * .7) * f); }); }
     for (const L of [this.life.people, this.life.skiers]) for (const c of [...L]) { if (c.X === undefined) continue; const d = Math.hypot(c.X - p.x, c.Y - p.y, c.Z - p.z); if (d < r * 1.05) this.man(c, p, 8 + Math.min(20, r) * (1 - d / (r * 1.2)), L === this.life.skiers); }
     let cut = 0; T.groves(p.x, p.z, r, (e, t) => { const a = e.d.aT.array; for (let i = 0; i < e.d.n; i++) { if (!a[i * 4 + 3]) continue; const dx = a[i * 4] + t.wx - p.x, dz = a[i * 4 + 2] + t.wz - p.z, q = dx * dx + dz * dz; if (q < r * r * .72 && Math.abs(a[i * 4 + 1] + 3 - p.y) < r + 6 && cut++ < 160) this.wreck.tree(e, t, i, p, q < r * r * .2); } });
-    this.inv?.blast(p, r, dmg); this.props.blast(p, r, this); for (const m of this.props.marks) { const u = m.userData; if (!m.visible || u.dead || u.rock || !u.w) continue; const d = Math.hypot(u.w[0] - p.x, u.w[1] + u.high - p.y, u.w[2] - p.z) - u.wide; if (d < r) this.mark(m, dmg * (d < 0 ? 1 : 1 - d / r)); }
+    this.inv?.blast(p, r, dmg); this.props.blast(p, r, this); this.town.blast(p, r, this); this.wild.blast(p, r * .9); for (const m of this.props.marks) { const u = m.userData; if (!m.visible || u.dead || u.rock || !u.w) continue; const d = Math.hypot(u.w[0] - p.x, u.w[1] + u.high - p.y, u.w[2] - p.z) - u.wide; if (d < r) this.mark(m, dmg * (d < 0 ? 1 : 1 - d / r)); }
   }
 
   // ---- in flight ----
@@ -169,6 +169,6 @@ export class Arms {
     if (!last) return; this.wreck.flash(p, 3.2); fx.emit(p, ZERO, { l: .05, s0: 3.4, s1: 2.4, c: this.pl.form === 'jet' ? [4, 1, .4] : [1.6, 3, 4], a: 1, k: K.glow, drag: 0 }); for (let i = 0; i < 2; i++) fx.emit(p, A.set(h.nx * 9 + (R() - .5) * 18, h.ny * 9 + R() * 12, h.nz * 9 + (R() - .5) * 18), { l: .3 + R() * .5, s0: .09, s1: .03, c: [3.8, 2, .6], a: 1, k: K.streak, len: .8, g: 16, drag: .8 }); if (R() < dt * 26) fx.emit(p, A.set(h.nx * 3 + (R() - .5) * 2, 3 + R() * 3, h.nz * 3 + (R() - .5) * 2), { l: .9 + R() * .5, s0: .9, s1: 3, c: [.22, .19, .18], a: .85, k: K.fire, drag: 1.6 });
   }
   // everything back the way it was
-  rebuild() { this.wreck.clear(); this.w.restore(); this.air = []; this.later = []; this.props.restore(); this.count = { bld: 0, car: 0, man: 0 }; }
+  rebuild() { this.wreck.clear(); this.w.restore(); this.air = []; this.later = []; this.props.restore(); this.town.rebuild(); this.count = { bld: 0, car: 0, man: 0 }; }
 }
 const UP = new V3(0, 1, 0), S1 = new V3(), _s = {};

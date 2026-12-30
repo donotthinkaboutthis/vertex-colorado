@@ -108,7 +108,7 @@ export class Life {
     this.skiers = this.skiers.filter((c) => { const q = c.r.p, x0 = q[c.i * 2], z0 = q[c.i * 2 + 1], dx = q[c.i * 2 + 2] - x0, dz = q[c.i * 2 + 3] - z0, L = Math.hypot(dx, dz) || 1; c.s += c.v * dt / L; c.ph += dt * .9; if (c.s > 1) { c.i++; c.s = 0; if (c.i * 2 + 3 >= q.length) { this.folk.strip(c); return false; } return true; } const w = Math.sin(c.ph) * c.a, X = c.X = x0 + dx * c.s - dz / L * w, Z = c.Z = z0 + dz * c.s + dx / L * w; c.Y = this.w.heightAt(X, Z); if (!on || Math.hypot(X - p.x, Z - p.z) > 1000) { this.folk.strip(c); return false; } const cw = Math.cos(c.ph) * c.a * .9 / c.v, vx = dx / L - dz / L * cw, vz = dz / L + dx / L * cw; this.folk.ski(c, dt, X, c.Y, Z, Math.atan2(-vx, -vz), Math.sin(c.ph) * .4, -.12, this.e.abs.distanceTo(P.set(X, c.Y, Z))); return true; });
   }
   scare(x, z, r) { // people run away from a blast, drivers step on it
-    this.alarm = 9; this.panic(x, z, r); for (const c of this.cars) if (c.X !== undefined && Math.hypot(c.X - x, c.Z - z) < r * 1.4) { c.rush = 7; c.hit = 0; }
+    this.alarm = 9; this.wild?.scare(x, z, r); this.panic(x, z, r); for (const c of this.cars) if (c.X !== undefined && Math.hypot(c.X - x, c.Z - z) < r * 1.4) { c.rush = 7; c.hit = 0; }
   }
   panic(x, z, r) { // people run away from this spot
     for (const c of this.people) { if (c.X === undefined) continue; const dx = c.X - x, dz = c.Z - z; if (Math.hypot(dx, dz) > r) continue; if (!(c.fl > .5) && dx * c.dx + dz * c.dz < 0) { c.k += c.dir; c.dir *= -1; c.s = c.len - c.s; c.off *= -1; c.seg(); } if (R() < .28 && Math.hypot(dx, dz) > 5 && !(c.fl > 0) && !(c.cow > 0)) c.cow = 3.5 + R() * 4; else c.fl = 3 + R() * 2; }
