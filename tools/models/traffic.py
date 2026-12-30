@@ -1,6 +1,6 @@
 # The cars, trucks and buses on the road, seen from close by. Everything looks towards -z, the road is y = 0.
 from kit import *
-colour('BLACK', '#18181b'); colour('DARK', '#26272c'); colour('SEAM', '#1c1b1e'); colour('GLASS', '#24323f'); colour('GLASSHI', '#41586b'); colour('CHR', '#c9ccd2'); colour('WHITE', '#efece6'); colour('LAMP', '#fff1cf', 2); colour('TAIL', '#9c1c16', 4); colour('AMBER', '#d98a3a'); colour('TYRE', '#1b1b1f'); colour('RIM', '#a9adb4'); colour('GREY', '#5b5d64'); colour('PLATE', '#e6ebe4'); colour('PLATEG', '#3c6b4a'); colour('BOX', '#d9d5cc')
+colour('BLACK', '#18181b'); colour('DARK', '#26272c'); colour('SEAM', '#1c1b1e'); colour('GLASS', '#24323f', .3); colour('GLASSHI', '#41586b', .3); colour('CHR', '#c9ccd2'); colour('WHITE', '#efece6'); colour('LAMP', '#fff1cf', 2); colour('TAIL', '#9c1c16', 4); colour('AMBER', '#d98a3a'); colour('TYRE', '#1b1b1f'); colour('RIM', '#a9adb4'); colour('GREY', '#5b5d64'); colour('PLATE', '#e6ebe4'); colour('PLATEG', '#3c6b4a'); colour('BOX', '#d9d5cc')
 drop, both = (0, -1, 0), (1, -1)
 SEC = [(0, .84), (.07, .93), (.18, .98), (.42, .985), (.60, .998), (.66, 1.0), (.82, .988), (.94, .96), (1, .905)]
 def wheels(m, Z, r, x, w=.22, spokes=5, dual=False, c='RIM'):

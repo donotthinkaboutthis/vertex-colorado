@@ -4,6 +4,7 @@ import { U, fallenTree } from '../world/materials.js';
 import { overMat, K } from '../player/fx.js';
 import { Ruins } from '../destruction/ruins.js';
 import { C } from '../world/format.js';
+import { dentAttr, setDents, addDent } from '../render/dent.js';
 // Everything that is left after something blew up: falling buildings, rubble, burnt cars, thrown people, toppled trees,
 // flying bits, scorched ground and the smoke that hangs over it.
 const V3 = THREE.Vector3, R = Math.random, M = new THREE.Matrix4(), N = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Qu = new THREE.Quaternion(), P = new V3(), S = new V3(), A = new V3(), Y = new V3(0, 1, 0), E = new THREE.Euler();
@@ -23,7 +24,7 @@ export class Wrecks {
     this.e = engine; this.w = engine.world; this.fx = fx; this.life = life; this.T = targets; this.sound = sound; const s = engine.scene;
     const mk = (geo, n, mat = life.mat, col = 'aCol', shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, n); if (col) geo.setAttribute(col, new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; s.add(m); return m; };
     this.piles = new Map(); this.heaps = [0, 1, 2].map((i) => mk(heap(i * 20 + 3), 420)); this.heapT = 0;
-    this.cars = []; this.carM = life.models.map(({ m }) => mk(share(m.geometry), 26)); this.folk = [];
+    this.cars = []; this.carM = life.models.map(({ m }) => { const g = share(m.geometry); dentAttr(g, 26); return mk(g, 26); }); this.folk = [];
     this.ruins = new Ruins(engine, this); this.logs = []; this.logM = [0, 1].map((sp) => mk(share2(this.w.geo[sp].near), 110, fallenTree(sp), 'aC'));
     this.fires = []; this.scars = []; this.scarI = 0; this.overlay(); this.light = new THREE.PointLight('#ffae5a', 0, 0, 1.5); s.add(this.light); this.lightE = 0;
     this.w.onTile = (t) => this.pileTile(t); const drop = this.w.onDrop; this.w.onDrop = (t) => { drop?.(t); this.ruins.leave(t); this.piles.delete(t.key); this.heapT = 0; };
@@ -66,7 +67,7 @@ export class Wrecks {
   // ---- cars ----
   car(c, from, power) { // hand a car over from the traffic to the scrap heap
     const L = this.life.cars, i = L.indexOf(c); if (i < 0) return; L.splice(i, 1); const { len, half: h } = this.life.models[c.m], dx = c.X - from.x, dz = c.Z - from.z, l = Math.hypot(dx, dz) || 1, k = (h > 1.5 ? .45 : 1) * (.7 + R() * .5); if (this.cars.length > 60) this.cars.shift();
-    const v = c.v || 0, q = new THREE.Quaternion().setFromEuler(E.set(0, c.yaw || 0, 0)); this.cars.push({ m: c.m, x: c.X, y: c.Y + h, z: c.Z, h, len, vx: c.dx * v * .7 + dx / l * power * k * .6, vy: power * k * (.6 + R() * .3), vz: c.dz * v * .7 + dz / l * power * k * .6, q, w: new V3((R() - .5) * 5, (R() - .5) * 5, (R() - .5) * 8).multiplyScalar(k * Math.min(1.4, power / 14)), t: 0, rest: 0, col: [-(c.col.r + .01), c.col.g, c.col.b] });
+    const v = c.v || 0, q = new THREE.Quaternion().setFromEuler(E.set(0, c.yaw || 0, 0)); const w0 = this.life.models[c.m].wide; for (const [x, z] of [[-.8, -.7], [.7, .5], [.2, -.95]]) c.dents = addDent(c.dents, x * w0, .5 + R() * h, z * len / 2, .24 + R() * .18); this.cars.push({ dents: c.dents, m: c.m, x: c.X, y: c.Y + h, z: c.Z, h, len, vx: c.dx * v * .7 + dx / l * power * k * .6, vy: power * k * (.6 + R() * .3), vz: c.dz * v * .7 + dz / l * power * k * .6, q, w: new V3((R() - .5) * 5, (R() - .5) * 5, (R() - .5) * 8).multiplyScalar(k * Math.min(1.4, power / 14)), t: 0, rest: 0, col: [-(c.col.r + .01), c.col.g, c.col.b] });
     this.smokeAt(c.X, c.Y + 1, c.Z, 1.7, 10 + R() * 10, true); this.fires[this.fires.length - 1].on = this.cars[this.cars.length - 1];
   }
   carStep(dt) {
@@ -75,8 +76,8 @@ export class Wrecks {
         c.vy -= 17 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const w = c.w.length(); if (w > .01) c.q.premultiply(Qt.setFromAxisAngle(A.copy(c.w).multiplyScalar(1 / w), w * dt)); const up = A.set(0, 1, 0).applyQuaternion(c.q), u = Math.abs(up.y), fz = Math.abs(P.set(0, 0, 1).applyQuaternion(c.q).y), need = u * c.h + (1 - u) * long * (1 - fz) + fz * c.len * .5, g = this.ground(c.x, c.z, c.y) + need * .96;
         if (c.y < g) { const v = c.vy; c.y = g; if (v < -3) { this.fx.sparks(P.set(c.x, g - need, c.z), 6); this.sound?.clank(this.e.abs.distanceTo(P), Math.min(1, -v / 14)); } c.vy = v < -2.5 ? -v * .28 : 0; const f = Math.exp(-(v < -2.5 ? 2 : 5) * dt * 3); c.vx *= f; c.vz *= f; c.w.multiplyScalar(Math.exp(-5 * dt)); const sg = up.y < 0 ? Math.PI : 0, fw = P.set(0, 0, -1).applyQuaternion(c.q), yaw = Math.atan2(-fw.x, -fw.z); c.q.slerp(Qu.setFromEuler(E.set(0, yaw, sg, 'YXZ')), 1 - Math.exp(-7 * dt)); if (Math.hypot(c.vx, c.vz) < 1 && u > .96) c.rest += dt; }
       }
-      const i = n[c.m]; if (i < 26) { n[c.m]++; const sink = Math.max(0, c.t - 70) * .4; M.compose(P.set(c.x - o.x, c.y - o.y - sink, c.z - o.z), c.q, S.set(1, 1, 1)).multiply(N.makeTranslation(0, -c.h, 0)); const m = this.carM[c.m]; m.setMatrixAt(i, M); m.geometry.attributes.aCol.setXYZ(i, ...c.col); } return true; });
-    this.carM.forEach((m, i) => { if (m.count || n[i]) m.instanceMatrix.needsUpdate = m.geometry.attributes.aCol.needsUpdate = true; m.count = n[i]; });
+      const i = n[c.m]; if (i < 26) { n[c.m]++; const sink = Math.max(0, c.t - 70) * .4; M.compose(P.set(c.x - o.x, c.y - o.y - sink, c.z - o.z), c.q, S.set(1, 1, 1)).multiply(N.makeTranslation(0, -c.h, 0)); const m = this.carM[c.m]; m.setMatrixAt(i, M); m.geometry.attributes.aCol.setXYZ(i, ...c.col); setDents(m.geometry, i, c.dents); } return true; });
+    this.carM.forEach((m, i) => { if (m.count || n[i]) m.instanceMatrix.needsUpdate = m.geometry.attributes.aCol.needsUpdate = m.geometry.userData.dents.needsUpdate = true; m.count = n[i]; });
   }
 
   // ---- people who were hit: they fall the way the push sends them and stay down for a while ----

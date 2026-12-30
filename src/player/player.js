@@ -6,6 +6,7 @@ import { WORLD_W, WORLD_D, TUNNEL } from '../world/format.js';
 import { U } from '../world/materials.js';
 import { Drive } from './drive.js';
 import { Person, lens } from '../foot/person.js';
+import { Damage } from './damage.js';
 const V3 = THREE.Vector3, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t) => t * t * (3 - 2 * t);
 const back = (t) => { const c = 1.4; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 export const AIM = { car: 0, mech: 0, jet: .2 }; // how far above the middle the target sits, 1 is the top edge of the screen
@@ -16,7 +17,7 @@ export class Player {
   constructor(engine, fx, audio) {
     this.e = engine; this.w = engine.world; this.fx = fx; this.audio = audio;
     this.f = { mech: mech(), car: mustang(), jet: jet() }; for (const k of FORMS) { engine.scene.add(this.f[k].root); this.f[k].root.visible = false; }
-    fit(this.f, mat); this.aim = { on: 0, zoom: 0, w: null, dir: new V3(0, 0, -1), at: new V3(), spin: false, beam: false, drop: null }; this.ak = 0; this.zk = 0; // what the weapons ask of the body
+    this.damage = new Damage(this, engine, mat); fit(this.f, mat); this.aim = { on: 0, zoom: 0, w: null, dir: new V3(0, 0, -1), at: new V3(), spin: false, beam: false, drop: null }; this.ak = 0; this.zk = 0; // what the weapons ask of the body
     this.pos = new V3(); this.vel = new V3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.form = 'car'; this.prev = null; this.tf = 1; this.spin = this.spinR = 0; this.steer = 0; this.throttle = 0; this.phase = 0; this.grounded = true; this.up = new V3(0, 1, 0); this.surf = {}; this.squash = 0; this.air = 0; this.hover = 1; this.boost = 0; this.rideY = 0; this.odo = 0; this.stride = 0;
     this.drive = new Drive(); this.pedals = { gas: 0, brake: 0, hand: false, steer: 0, boost: 0 }; this.under = { grip: 1, soft: 0, gx: 0, gy: 0 }; this.ride = { p: 0, vp: 0, l: 0, vl: 0, y: 0, vy: 0 }; this.bx = {}; this.rub = 0;
     this.cam = { yaw: 0, pitch: -.12, dist: 1, idle: 9, mode: 0, y: 0, pos: new V3(), look: new V3(), shake: 0, fov: 50, first: true };
@@ -25,10 +26,10 @@ export class Player {
   }
   get speed() { return this.vel.length(); }
   forward(out = new V3()) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
-  teleport(x, z, yaw, form) { this.pos.set(x, this.w.heightAt(x, z) + 1, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = this.roll = 0; if (form) { this.form = form; this.tf = 1; } this.cam.yaw = yaw; this.cam.pitch = -.1; this.cam.first = true; this.lift = 0; this.throttle = 0; this.hover = 1; this.pending = true; this.drive.reset(); }
+  teleport(x, z, yaw, form) { this.damage.repair('car'); this.damage.repair('jet'); this.pos.set(x, this.w.heightAt(x, z) + 1, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = this.roll = 0; if (form) { this.form = form; this.tf = 1; } this.cam.yaw = yaw; this.cam.pitch = -.1; this.cam.first = true; this.lift = 0; this.throttle = 0; this.hover = 1; this.pending = true; this.drive.reset(); }
   settle() { this.w.surface(this.pos.x, this.pos.z, this.w.heightAt(this.pos.x, this.pos.z) + 1, this.surf); this.pos.y = this.surf.y + (this.form === 'jet' ? .1 : 0); this.vel.set(0, 0, 0); this.pending = false; this.cam.first = true; }
   transform(to) {
-    if (to === this.form || this.tf < .55) return false; this.prev = this.form; this.form = to; this.tf = 0;
+    if (to === this.form || this.tf < .55) return false; if (to !== 'mech') this.damage.repair(to); this.prev = this.form; this.form = to; this.tf = 0;
     const sp = Math.hypot(this.vel.x, this.vel.z), F = this.forward(_a);
     if (to === 'jet') { this.throttle = clamp(sp / 260, this.grounded ? .0 : .3, 1); this.hover = sp > 75 ? 0 : 1; this.vel.y = Math.max(this.vel.y, this.surf.road && this.surf.road.flags & TUNNEL ? 0 : 16); this.pitch = Math.max(this.pitch, .12); }
     if (this.prev === 'jet') { this.pitch = to === 'car' ? clamp(this.pitch, -.3, .2) : 0; this.roll = 0; if (sp > 95) { this.vel.x *= .8; this.vel.z *= .8; } }
@@ -91,7 +92,7 @@ export class Player {
     this.cliff(1.95, .25); return top;
   }
   scrape(nx, nz, ax, az) { // sparks and noise along a wall
-    const v = this.knock(nx, nz, ax, az), rub = Math.abs(this.vel.x * nz - this.vel.z * nx); _d.set(this.pos.x + ax, this.pos.y, this.pos.z + az); if (v > 4) { this.cam.shake = Math.max(this.cam.shake, Math.min(.8, v * .032)); this.fx.sparks(_d, Math.min(22, v | 0) + 4, 9 + v * .5, .5); this.audio?.crash(v); } else if (rub > 5 && Math.random() < .5) { this.fx.sparks(_d, 2, 5 + rub * .3, .45); this.rub = 1; }
+    const v = this.knock(nx, nz, ax, az), rub = Math.abs(this.vel.x * nz - this.vel.z * nx); _d.set(this.pos.x + ax, this.pos.y, this.pos.z + az); if (v > 4) { this.cam.shake = Math.max(this.cam.shake, Math.min(.8, v * .032)); this.fx.sparks(_d, Math.min(22, v | 0) + 4, 9 + v * .5, .5); this.audio?.crash(v); this.damage.crash(v, _d.x, _d.y + .62, _d.z); } else if (rub > 5 && Math.random() < .5) { this.fx.sparks(_d, 2, 5 + rub * .3, .45); this.rub = 1; }
   }
   // A push along n at a point of the car, measured from its middle. Turns the car as well as stopping it. Returns how hard it was
   knock(nx, nz, ax, az, bounce = .22, rub = .22) {

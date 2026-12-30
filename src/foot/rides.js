@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { C } from '../world/format.js';
+import { dentAttr, setDents } from '../render/dent.js';
 // Getting in and out. Your own machine waits where you left it, or flies on until you call it. Any car on the road can be borrowed.
 const V3 = THREE.Vector3, R = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), A = new V3(), B = new V3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), UP = new V3(0, 1, 0), _s = {};
 const NAME = { mech: 'mech', car: 'Mustang', jet: 'F-35' }, REACH = { mech: 4.6, car: 3.4, jet: 7.2 }, SIZE = { mech: [1.5, 1.5, 6.2], car: [2.36, .94, 1.25], jet: [5.2, 1.5, 1.7] }, KIND = ['car', 'SUV', 'pickup', 'semi truck', 'van', 'station wagon', 'jeep', 'bus'];
 export class Rides {
   constructor(pl, life, sound, ui) {
     this.p = pl; this.life = life; this.sound = sound; this.ui = ui; this.w = pl.w; this.e = pl.e; this.fx = pl.fx; this.own = null; this.hull = null; this.box = {}; this.near = null; this.t = 0;
-    this.shell = life.models.map(({ m }) => { const g = new THREE.BufferGeometry(); g.index = m.geometry.index; for (const k in m.geometry.attributes) g.setAttribute(k, k === 'aCol' ? new THREE.InstancedBufferAttribute(new Float32Array(3), 3) : m.geometry.attributes[k]); const s = new THREE.InstancedMesh(g, m.material, 1); s.setMatrixAt(0, new THREE.Matrix4()); s.castShadow = true; s.frustumCulled = false; s.visible = false; this.e.scene.add(s); return s; });
+    this.shell = life.models.map(({ m }) => { const g = new THREE.BufferGeometry(); g.index = m.geometry.index; for (const k in m.geometry.attributes) if (!k.startsWith('aD')) g.setAttribute(k, k === 'aCol' ? new THREE.InstancedBufferAttribute(new Float32Array(3), 3) : m.geometry.attributes[k]); dentAttr(g, 1); const s = new THREE.InstancedMesh(g, m.material, 1); s.setMatrixAt(0, new THREE.Matrix4()); s.castShadow = true; s.frustumCulled = false; s.visible = false; this.e.scene.add(s); return s; });
   }
   get form() { return this.own?.form; }
   // ---- your own machine while you are away ----
@@ -52,7 +53,7 @@ export class Rides {
     let to = null; for (let i = 0; i < 26 && !to; i++) { const a = p.cam.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .3, r = form === 'jet' ? 15 : 9, x = P.x - Math.sin(a) * r, z = P.z - Math.cos(a) * r, y = this.w.surface(x, z, P.y + 2, _s).y; let bad = this.w.coverAt(x, z) === C.water && !_s.road || Math.abs(y - P.y) > 5; if (!bad) this.w.buildingAt(x, z, form === 'jet' ? 6 : 3, () => { bad = true; }); if (!bad) for (const c of this.life.cars) if (c.X !== undefined && Math.hypot(c.X - x, c.Z - z) < 5) bad = true; if (!bad) to = new V3(x, y + (form === 'jet' ? .1 : 0), z); } if (!to) return 'No room for it here, step into the open';
     if (o) p.f[o.form].root.visible = false; const a = p.cam.yaw + (R() < .5 ? .6 : -.6), n = this.park(form, to.x, to.y, to.z, p.cam.yaw + (form === 'mech' ? Math.PI : Math.PI / 2)); n.st = 'come'; n.T = 1.9; n.to = to; n.from = new V3(to.x - Math.sin(a) * 120, to.y + 150, to.z - Math.cos(a) * 120); n.p.copy(n.from); this.sound.sweep(200, 1400, 1.8, .5); return '';
   }
-  draw() { const h = this.hull; if (!h) return; const r = this.p.f.car.root, s = this.shell[h.m]; s.visible = !this.p.gone; s.position.copy(r.position); s.quaternion.copy(r.quaternion); r.visible = false; }
+  draw() { const h = this.hull; if (!h) return; const r = this.p.f.car.root, s = this.shell[h.m]; s.visible = !this.p.gone; setDents(s.geometry, 0, h.c.dents); s.geometry.userData.dents.needsUpdate = true; s.position.copy(r.position); s.quaternion.copy(r.quaternion); r.visible = false; }
   wreck() { const h = this.hull; if (!h) return; this.shell[h.m].visible = false; this.hull = null; }
   clear() { this.own = null; this.wreck(); }
 }

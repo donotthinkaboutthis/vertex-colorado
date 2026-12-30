@@ -1,6 +1,6 @@
 # The F-35A, drawn in real metres: s runs from the nose (0) to the end of the tails (15.6), x is out, y is up. Exported at 0.82 with the middle at the origin.
 from kit import *
-colour('GR', '#7f8891'); colour('GRL', '#949ca4'); colour('GRD', '#6a727b'); colour('SEAM', '#565e68'); colour('EDGE', '#a3aab0'); colour('GOLDGL', '#7a5a26'); colour('GOLDHI', '#a67c35'); colour('BLACK', '#17181b'); colour('METAL', '#5b5852'); colour('METAL2', '#3c3a38'); colour('HOT', '#3a2a22', 3); colour('EOTS', '#c08a34'); colour('TYRE', '#1d1c1f'); colour('STEEL', '#b9bcc2'); colour('WHITE', '#e9ebec'); colour('LAMP', '#fff2d0', 1); colour('NAVR', '#c03028'); colour('NAVG', '#2f9a5a')
+colour('GR', '#7f8891'); colour('GRL', '#949ca4'); colour('GRD', '#6a727b'); colour('SEAM', '#565e68'); colour('EDGE', '#a3aab0'); colour('GOLDGL', '#7a5a26', .3); colour('GOLDHI', '#a67c35', .3); colour('BLACK', '#17181b'); colour('METAL', '#5b5852'); colour('METAL2', '#3c3a38'); colour('HOT', '#3a2a22', 3); colour('EOTS', '#c08a34'); colour('TYRE', '#1d1c1f'); colour('STEEL', '#b9bcc2'); colour('WHITE', '#e9ebec'); colour('LAMP', '#fff2d0', 1); colour('NAVR', '#c03028'); colour('NAVG', '#2f9a5a')
 K, S0 = .82, 7.95
 def body():
     # s, half width at the chine, height of the chine, top, bottom, how square the top and the bottom are

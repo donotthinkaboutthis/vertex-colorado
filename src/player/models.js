@@ -5,17 +5,17 @@ import { loadPack } from './pack.js';
 export const mat = heroMaterial();
 const [CAR, JET, MECH, TRAFFIC] = await Promise.all(['mustang', 'jet', 'mech', 'traffic'].map((n) => loadPack(`models/${n}.bin`))); export { TRAFFIC };
 export class Form {
-  constructor(pack) { this.pack = pack; this.root = new THREE.Group(); this.parts = []; this.joints = {}; }
+  constructor(pack, skin = mat) { this.pack = pack; this.skin = skin; this.bent = skin.bent; this.root = new THREE.Group(); this.parts = []; this.joints = {}; }
   joint(name, parent, x, y, z) { const j = new THREE.Object3D(); j.position.set(x, y, z); (parent ? this.joints[parent] : this.root).add(j); this.joints[name] = j; j.userData.home = j.position.clone(); return j; }
-  add(joint, build) { let g; if (typeof build === 'string') g = this.pack[build]; else { const p = new Part(); build(p); g = p.geo(); } const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (typeof build === 'string') m.name = build; (joint ? this.joints[joint] : this.root).add(m); m.userData.c = g.boundingBox.getCenter(new THREE.Vector3()); this.parts.push(m); return m; }
+  add(joint, build) { let g; if (typeof build === 'string') g = this.pack[build]; else { const p = new Part(); build(p); g = p.geo(); } const m = new THREE.Mesh(g, joint && joint !== 'b' ? mat : this.skin); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (typeof build === 'string') m.name = build; (joint ? this.joints[joint] : this.root).add(m); m.userData.c = g.boundingBox.getCenter(new THREE.Vector3()); this.parts.push(m); return m; }
 }
 export function mustang() {
-  const f = new Form(CAR); for (const n of ['car1', 'car2', 'car3', 'cab', 'glass', 'face', 'lampL', 'lampR', 'mirL', 'mirR', 'bumpF', 'bumpR', 'under', 'rear', 'tailL', 'tailR']) f.add(null, n);
+  const f = new Form(CAR, heroMaterial()); for (const n of ['car1', 'car2', 'car3', 'cab', 'glass', 'face', 'lampL', 'lampR', 'mirL', 'mirR', 'bumpF', 'bumpR', 'under', 'rear', 'tailL', 'tailR']) f.add(null, n);
   f.wheels = []; for (const [n, z] of [['f', -1.37], ['r', 1.37]]) for (const s of [-1, 1]) { const k = 'w' + n + (s > 0 ? 'R' : 'L'), j = f.joint(k, null, s * .785, .335, z); j.userData.front = n === 'f'; f.wheels.push(j); f.add(k, s > 0 ? 'wheelR' : 'wheelL'); }
   f.size = [1.0, 1.3, 2.35]; return f;
 }
 export function jet() {
-  const f = new Form(JET); f.joint('b', null, 0, 1.62, 0); for (const n of ['jet1', 'jet2', 'jet3', 'jetL', 'jetR', 'jetN']) f.add('b', n);
+  const f = new Form(JET, heroMaterial()); f.joint('b', null, 0, 1.62, 0); for (const n of ['jet1', 'jet2', 'jet3', 'jetL', 'jetR', 'jetN']) f.add('b', n);
   for (const s of [-1, 1]) { const n = s > 0 ? 'R' : 'L'; f.joint('s' + n, 'b', s * 1.164, .082, 4.51); f.add('s' + n, 'stab' + n); } f.joint('gear', 'b', 0, 0, 0); f.add('gear', 'jetG'); f.size = [4.4, 2.6, 6.2]; return f;
 }
 export function mech() {
