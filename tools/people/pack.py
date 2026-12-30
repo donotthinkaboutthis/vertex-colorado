@@ -60,7 +60,7 @@ def clip(f):
     if name in ('idle',): head['fingers'] = add(q[0, 22:].astype('f4'))
 def find(name, kind, i):
     part = ('body', 'head', 'opacity')[i]; g = [x for x in glob.glob(f'{TEX}/*/{name}/Textures/*_{part}_{kind}*.tga') if 'wrinkle' not in x]; return Image.open(sorted(g)[0]) if g else None
-def johnny(i, im): # leather vest, cream shirt, blue jeans and brown gloves
+def johnny(i, im): # leather vest, cream shirt, blue jeans and dark green gloves
     a = np.asarray(im.convert('RGB')).astype('f4') / 255; H, W, _ = a.shape; y, x = np.mgrid[0:H, 0:W]; x = x / W; y = y / H; l = a.mean(-1, keepdims=True); sat = a.max(-1, keepdims=True) - a.min(-1, keepdims=True)
     if i == 0:
         def patch(x0, y0, x1, y1, sx, sy): X0, Y0, X1, Y1 = [int(v * W) for v in (x0, y0, x1, y1)]; SX, SY = int(sx * W), int(sy * H); a[Y0:Y1, X0:X1] = a[SY:SY + Y1 - Y0, SX:SX + X1 - X0]
@@ -68,7 +68,7 @@ def johnny(i, im): # leather vest, cream shirt, blue jeans and brown gloves
         arm = ((y > .43) & (y < .612) & ((x < .30) | (x > .70)))[..., None]; mid = ((x > .29) & (x < .71))[..., None]; white = np.clip((l - .26) / .2, 0, 1) * np.clip((.2 - sat) / .08, 0, 1) * (arm | mid)
         a = a * (1 - white) + white * (l ** 1.15) * np.array([.97, .91, .78]); vest = mid * (1 - white); a = a * (1 - vest) + vest * (l * 1.9 + .17) * np.array([1.05, .72, .42])
         jean = ((y < .425) & ((x < .30) | (x > .73)))[..., None]; a = np.where(jean, a * np.array([1.15, 1.35, 1.6]) + .02, a)
-        hand = np.clip((y - .815) / .012, 0, 1)[..., None] * (((x < .245) | (x > .755)))[..., None]; g = np.clip((l - .45) * .55 + .13, .03, .4); a = a * (1 - hand) + hand * (g * 1.2 + .06) * np.array([1.25, .78, .48])
+        hand = np.clip((y - .815) / .012, 0, 1)[..., None] * (((x < .245) | (x > .755)))[..., None]; g = np.clip((l - .45) * .55 + .13, .03, .4); a = a * (1 - hand) + hand * (g * 1.5 + .07) * np.array([.62, .70, .58])
     if i == 1:
         r = np.random.RandomState(3).rand(H, W); n = np.asarray(Image.fromarray((r * 255).astype('u1')).filter(ImageFilter.GaussianBlur(H / 1400))).astype('f4') / 255; n = np.clip((n - n.mean()) / n.std() * .25 + .55, 0, 1); cx = np.abs(x - .5)
         jaw = np.clip((y - (.40 - .25 * np.clip(cx - .10, 0, .15))) / .05, 0, 1) * np.clip((.555 - .35 * cx - y) / .05, 0, 1) * np.clip((.235 - cx) / .03, 0, 1); lip = np.clip(1 - np.hypot((x - .5) / .055, (y - .408) / .022), 0, 1) > 0; st = (jaw * ~lip * (.25 + .55 * n))[..., None] * .22; a = a * (1 - st) + st * np.array([.16, .12, .10])

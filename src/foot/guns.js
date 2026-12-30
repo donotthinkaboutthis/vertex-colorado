@@ -49,7 +49,7 @@ const PACK = await loadPack('models/guns.bin'), KA = PACK.pal.indexOf('#ff00ff')
 export function build(id, k) {
   const [, c1, c2] = FINISH[k.color] || FINISH.carbon, A = hex(c1), B = hex(c2), F = FIX[id], root = new THREE.Group(), o = { root, port: [.03, .05, -.06], drop: [0, -.16, 0], ...F, left: [...F.left] };
   const put = (n, to, x = 0, y = 0, z = 0) => { const g = PACK[n].clone(), C = PACK[n].userData.pal, a = g.attributes.color.array; for (let i = 0; i < C.length; i++) { const c = C[i] === KA ? A : C[i] === KB ? B : null; if (c) { a[i * 3] = c[0]; a[i * 3 + 1] = c[1]; a[i * 3 + 2] = c[2]; } } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; m.position.set(x, y, z); to.add(m); return m; };
-  o.main = put(id, root); o.mag = new THREE.Group(); root.add(o.mag); put(id + '_mag', o.mag); if (PACK[id + '_slide']) { o.slide = put(id + '_slide', root); if (o.spin) o.slide.position.set(...o.spin); }
+  o.main = put(id, root); o.mag = new THREE.Group(); root.add(o.mag); o.back += F.pistol ? .04 : .06; put(id + '_mag', o.mag); if (PACK[id + '_slide']) { o.slide = put(id + '_slide', root); if (o.spin) o.slide.position.set(...o.spin); }
   const P = partsFor(id), S = P.includes('sight') ? k.sight : 'iron'; let front = F.front; const sz = F.sz ?? -.03;
   if (S === 'iron') { if (!F.eye) { o.eye = F.top + RAIL; put('peep', root, 0, F.top, F.peep ?? .035); put('post', root, 0, F.top - .0105, F.post); } }
   else if (S === 'dot') { put('dot', root, 0, F.top, sz); o.eye = F.top + RAIL; o.dot = [0, o.eye, sz - .018]; } else { put('scope', root, 0, F.top, sz); o.eye = F.top + .038; o.scope = true; o.back += .03; }
@@ -57,5 +57,5 @@ export function build(id, k) {
   if (P.includes('mag')) { if (k.mag === 'big' && !o.spin && id !== 'magnum' && id !== 'hailstorm' && id !== 'bigthompson' && id !== 'powderkeg') { o.mag.children[0].scale.set(1.06, 1.22, 1.03); } else if (k.mag === 'quick') { const b = PACK[id + '_mag'].boundingBox, m = new THREE.Mesh(new Part().box(0, b.min.y + .006, (b.min.z + b.max.z) / 2 - (o.pistol ? -.008 : .012), .034, .010, .040, RED, { bev: .004 }).geo(), mat); m.frustumCulled = false; o.mag.add(m); } }
   if (k.grip === 'fore' && !o.low && !o.own && P.includes('grip')) { const l = o.left; if (!o.pistol) { put('fore', root, 0, l[1] + .002, l[2]); o.left = [0, l[1] - .040, l[2]]; o.stub = true; } }
   if (k.grip === 'laser' && P.includes('grip')) { const z = o.pistol ? -.105 : (o.left[2] - .07), y = o.pistol ? -.010 : F.ry, x = o.pistol ? 0 : id === 'bigthompson' ? .068 : .034; put('laser', root, x, y, z); o.laser = [x, y, z - .03]; }
-  o.tip = [0, F.ry, front]; return o;
+  { const b = PACK[id + '_mag'].boundingBox; o.held = o.pistol ? [-.012, b.min.y + .012, (b.min.z + b.max.z) / 2] : id === 'bigthompson' ? [-.03, .02, -.46] : [b.min.x - .006, Math.max(b.min.y + .05, (b.min.y + b.max.y) / 2), (b.min.z + b.max.z) / 2]; o.keep = id === 'magnum' || id === 'hailstorm' || id === 'powderkeg' || id === 'bigthompson' || o.spin; } o.tip = [0, F.ry, front]; return o;
 }
