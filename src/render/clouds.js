@@ -3,7 +3,7 @@ import { S } from './sky.js';
 import { U } from '../world/materials.js';
 import { NOISE } from './post.js';
 // Big painted summer clouds. They are worked out slowly, a strip per frame, onto a dome picture that fades from one version to the next.
-const W = 2048, H = 640, STRIPS = 64;
+const W = 2048, H = 640, STRIPS = 128;
 export const DOME = { uDomeA: { value: null }, uDomeB: { value: null }, uDomeK: { value: 0 }, uDomeR: { value: 0 } };
 // rd to a place on the dome. More of the picture goes to the band above the horizon, where the big towers stand
 export const DOME_AT = `uniform sampler2D uDomeA,uDomeB; uniform float uDomeK,uDomeR; vec4 dome(vec3 rd){ if(rd.y<-.02) return vec4(0.); vec2 e=vec2(atan(rd.z,rd.x)*.15915494+.5+uDomeR,sqrt(clamp((rd.y+.02)/1.02,0.,1.))); vec4 a=textureLod(uDomeA,e,0.), b=textureLod(uDomeB,e,0.); return mix(a,b,uDomeK); }`;

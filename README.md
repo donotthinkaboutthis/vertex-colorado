@@ -89,9 +89,12 @@ All of it is made by the game itself, nothing is downloaded. In `src/render`:
 - `env.js`: the sky as an HDR picture that follows the time of day. It lights shiny surfaces and shows in windows, cars and water.
 - `light.js`: shadows that are sharp where things touch and soft further away, sun glints, and light that shines through leaves, grass, skin and snow.
 - `post.js`: ambient occlusion, light shafts, mirrored lakes, haze, clouds, bloom, motion blur and the color looks.
+- `air.js`: haze that thins with height, mist that lies in the valleys, cloud shadows and wind. All shaders read the same numbers.
+- `weather.js`: clear, big clouds, valley mist, storm and after the storm. Each kind is one line of numbers, and the game glides between them.
+- `sky.js`: the colors and strength of sun and shade for each height of the sun, from night over blue hour and golden hour to noon.
 - `motes.js`: leaves, snow, dust and fireflies.
 
-The menu has the graphics level, five color looks and a switch for motion blur. "Fast" turns most of it off, and the game lowers the resolution by itself when it runs slowly.
+The menu has the weather, the graphics level, six color looks and a switch for motion blur. "Fast" turns most of it off, and the game lowers the resolution by itself when it runs slowly.
 
 ## Building destruction
 
@@ -104,7 +107,7 @@ Own code in `src/destruction`, no physics library:
 
 ## The look
 
-The world is drawn like a painted background: `src/render/clouds.js` paints heaped summer clouds, `src/world/leaves.js` builds trees out of leaf clumps, light falls in two steps, and `src/render/post.js` lays brush strokes and thin ink lines over the picture.
+Real light on a painted world: strong warm sun, cool blue shade, mist and sun shafts, on simple shapes with painted surfaces. `src/render/clouds.js` paints heaped clouds with volume, `src/world/leaves.js` builds trees out of leaf clumps, and `src/render/post.js` lays brush strokes over everything further than arm's length, so hands and guns stay sharp.
 
 - `src/people`: Johnny and everybody on the street. The graphics card bends the bodies, `folk.js` decides how they react when something hits them, `bones.js` lets them fall.
 - `src/render/dent.js` and `src/player/damage.js`: crash damage. Up to four dents per vehicle, scraped paint, cracked glass, broken lamps and parts that come loose. Changing shape repairs your own machine.

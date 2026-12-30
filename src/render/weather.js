@@ -7,10 +7,10 @@ import { overMat } from '../player/fx.js';
 // cloud: how full the sky is, shade and dark: cloud shadows on the land, veil: grey sheet over everything, sun and amb: light, mist and haze: air, wet, rain, wind, ray: sun shafts
 export const KINDS = {
   clear: { name: 'Clear', cloud: .28, shade: .28, dark: .50, veil: 0, sun: 1, amb: 1, mist: 1, haze: 1, wet: 0, rain: 0, wind: .55, ray: 1 },
-  clouds: { name: 'Big clouds', cloud: .56, shade: .52, dark: .62, veil: .06, sun: 1, amb: 1, mist: 1.3, haze: 1.15, wet: 0, rain: 0, wind: .95, ray: 1.35 },
+  clouds: { name: 'Big clouds', cloud: .56, shade: .42, dark: .52, veil: .06, sun: 1, amb: 1, mist: 1.3, haze: 1.15, wet: 0, rain: 0, wind: .95, ray: 1.35 },
   mist: { name: 'Valley mist', cloud: .24, shade: .15, dark: .35, veil: .10, sun: .92, amb: 1.06, mist: 4, haze: 1.5, wet: .15, rain: 0, wind: .25, ray: 1.7 },
   storm: { name: 'Storm', cloud: .95, shade: .75, dark: .5, veil: .95, sun: .26, amb: .86, mist: 2.6, haze: 2.4, wet: 1, rain: 1, wind: 1.7, ray: .5 },
-  after: { name: 'After the storm', cloud: .60, shade: .55, dark: .72, veil: .16, sun: 1.1, amb: .95, mist: 2.4, haze: 1.1, wet: .75, rain: 0, wind: .8, ray: 1.9 },
+  after: { name: 'After the storm', cloud: .60, shade: .40, dark: .54, veil: .16, sun: 1.1, amb: 1.04, mist: 1.8, haze: 1.1, wet: .75, rain: 0, wind: .8, ray: 1.9 },
 };
 const NEXT = { clear: ['clouds', 200, 320], clouds: ['storm', 120, 200], storm: ['after', 110, 170], after: ['clear', 130, 200], mist: ['clear', 120, 180] }, DROPS = 1300, V3 = THREE.Vector3;
 export class Weather {
