@@ -24,7 +24,7 @@ export class Props {
     const sp = new THREE.Group(), sm = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.signMat(document.createElement('canvas'))), ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 1, 0)]), cable); sp.add(sm, ln); sp.visible = false; s.add(sp); // never seen, only here so the first exit sign and lift cable need no new shader
   }
   grass() {
-    const g0 = tuftGeo(), n = 15000, a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = Math.random(); const g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k of ['position', 'normal']) g.setAttribute(k, g0.attributes[k]); g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
+    const g0 = tuftGeo(), n = 44000, a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = Math.random(); const g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const k of ['position', 'normal']) g.setAttribute(k, g0.attributes[k]); g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
     this.gm = new THREE.Mesh(g, grassMat); this.gm.frustumCulled = false; this.gm.receiveShadow = true; this.gm.renderOrder = 4; this.e.scene.add(this.gm); this.e.hide.push(this.gm); this.gN = 64; this.gd = [0, 1].map(() => new Uint16Array(64 * 64 * 4)); const t = new THREE.DataTexture(this.gd[0], 64, 64, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uGrass.value = t; this.gt = t; this.gr = 64; this.gc = null; this.gm.visible = false;
   }
   updateGrass(p, agl) {

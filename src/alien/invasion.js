@@ -48,7 +48,7 @@ export class Invasion {
 
   // ---- people in the air: carried by a tentacle or a beam. Drawn with the ones that fly after a blast ----
   grab(c) { const L = this.life.people, i = L.indexOf(c); if (i >= 0) L.splice(i, 1); const h = { ski: false, held: true, who: c, x: c.X, y: c.Y + .9, z: c.Z, vx: 0, vy: 0, vz: 0, a: [0, R() * 6, 0], w: [0, 0, 0], h: c.h || 1, col: c.col, t: 0 }; this.arms.wreck.folk.push(h); return h; }
-  gulp(h) { const L = this.arms.wreck.folk, i = L.indexOf(h); if (i >= 0) L.splice(i, 1); for (let k = 0; k < 7; k++) this.fx.emit(A.set(h.x, h.y, h.z), B.set((R() - .5) * 7, (R() - .5) * 7, (R() - .5) * 7), { l: .4, s0: .35, s1: .05, c: GREEN, a: 1, k: K.glow, drag: 2 }); this.sound.alien('gulp', this.far(h)); }
+  gulp(h) { const L = this.arms.wreck.folk, i = L.indexOf(h); if (i >= 0) L.splice(i, 1); this.life.folk.strip(h.who); for (let k = 0; k < 7; k++) this.fx.emit(A.set(h.x, h.y, h.z), B.set((R() - .5) * 7, (R() - .5) * 7, (R() - .5) * 7), { l: .4, s0: .35, s1: .05, c: GREEN, a: 1, k: K.glow, drag: 2 }); this.sound.alien('gulp', this.far(h)); }
   drop(h) { h.held = false; h.safe = h.who; h.who.taken = null; h.vy = 0; h.t = 0; } // floats back down and walks on, see combat/wreck.js
 
   // ---- the player ----

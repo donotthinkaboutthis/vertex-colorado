@@ -17,7 +17,8 @@ export class Targets {
   ray(o, d, max, { trees = 0, pad = 0, only = false } = {}, out = {}) {
     out.k = 'none'; out.d = max; out.o = out.t = null; out.b = -1; out.nx = -d.x; out.ny = -d.y; out.nz = -d.z; if (!only) { this.solid(o, d, out); if (trees) this.trees(o, d, Math.min(out.d, trees), out); }
     for (const c of this.life.cars) { if (c.X === undefined) continue; const m = this.life.models[c.m], h = m.half + .1, t = box(o, d, c.X, c.Y + h, c.Z, c.dx, c.dz, m.len / 2 + pad, h + pad, 1.05 + pad); if (t >= 0 && t < out.d) { out.d = t; out.k = 'car'; out.o = c; } }
-    for (const [L, k] of [[this.life.people, 'man'], [this.life.skiers, 'ski']]) for (const c of L) { if (c.X === undefined) continue; const t = ball(o, d, c.X, c.Y + 1, c.Z, .95 + pad); if (t >= 0 && t < out.d) { out.d = t; out.k = k; out.o = c; } }
+    for (const [L, k] of [[this.life.people, 'man'], [this.life.skiers, 'ski']]) for (const c of L) { if (c.X === undefined) continue; if (c.fig && pad < .2) { const q = this.life.folk.ray(c, c.X, c.Y, c.Z, o, d, out.d); if (q && q.t < out.d) { out.d = q.t; out.k = k; out.o = c; out.part = q.part; out.bone = q.bone; } continue; } const t = ball(o, d, c.X, c.Y + 1, c.Z, .95 + pad); if (t >= 0 && t < out.d) { out.d = t; out.k = k; out.o = c; out.part = null; out.bone = undefined; } }
+    if (pad < .2 && this.fallen) for (const c of this.fallen()) if (c.D) { const D = c.D, q = this.life.folk.ray(c.who, D.o[0], D.o[1], D.o[2], o, d, out.d); if (q && q.t < out.d) { out.d = q.t; out.k = 'fallen'; out.o = c; out.part = q.part; out.bone = q.bone; } }
     if (!only) for (const m of this.props.marks) { const u = m.userData; if (!m.visible || u.dead || u.rock || !u.w) continue; const t = ball(o, d, u.w[0], u.w[1] + u.high, u.w[2], u.wide); if (t >= 0 && t < out.d) { out.d = t; out.k = 'mark'; out.o = m; } } this.inv?.ray(o, d, out, pad);
     out.x = o.x + d.x * out.d; out.y = o.y + d.y * out.d; out.z = o.z + d.z * out.d; return out;
   }

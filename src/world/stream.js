@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { TILE, N, V, STEP, TX, TZ, WORLD_W, WORLD_D, C, BRIDGE, TUNNEL, roadWidth, fetchGz, decodeNode, roofY } from './format.js';
 import { U, terrainMat, roadMat, waterMat, treeMaterial, buildingFar, buildingNear, buildingFarDepth, buildingNearDepth, bldState, cellState, bldSlot } from './materials.js';
-import { coniferGeo, broadleafGeo, coneGeo, puffGeo, blobGeo } from './plants.js';
+import { coneGeo, blobGeo, crown } from './plants.js';
+import { leafTex, LEAF, leafyGeo, pineGeo, bare } from './leaves.js';
 import { Q as BQ, PAD } from './buildings.js';
 import { Paint } from './paint.js';
 
@@ -25,7 +26,7 @@ export class World {
     this.treeLod = { near: new THREE.Vector4(0, 260, 0, 0), mid: new THREE.Vector4(260, 1500, 0, 0), far: new THREE.Vector4(1500, 1e6, 0, 0) };
     this.setQuality(quality);
     this.tm = [0, 1].map((s) => ({ near: treeMaterial(s, this.treeLod.near), mid: treeMaterial(s, this.treeLod.mid), far: treeMaterial(s, this.treeLod.far) }));
-    this.geo = [{ near: coniferGeo(), mid: coneGeo(6, 2), far: coneGeo(3, 1) }, { near: broadleafGeo(), mid: puffGeo(), far: blobGeo() }];
+    LEAF.uLeaf.value ||= leafTex(); this.geo = [{ near: pineGeo(), mid: pineGeo(6, 5), far: bare(coneGeo(4, 1)) }, { near: leafyGeo(crown), mid: leafyGeo(crown, 34, .125, 1), far: bare(blobGeo()) }];
   }
   setQuality(q) {
     this.q = q; const L = this.treeLod; L.near.y = L.mid.x = [90, 160, 240][q]; L.mid.y = L.far.x = [650, 1050, 1500][q];
@@ -73,7 +74,7 @@ export class World {
     const put = (d, mat, o, k) => { if (!d) return null; const m = this.add(this.mesh(d, mat, o), t.wx, t.wz, 0, 1, d.pos.length * 10); m.userData.r = k; t.meshes.push(m); return m; };
     t.roadMajor = r.roads.major; t.roadAll = r.roads.mesh?.idx.length || 0; t.road = put(r.roads.mesh, roadMat, 4, 'road'); yield; put(r.water, waterMat, 6, 'water'); if (r.big) { t.big = this.buildings(r.big, t, false); t.meshes.push(t.big); } yield;
     const mk = (d, sp, lod, cx, cz, rad) => {
-      d.aT ||= new THREE.InstancedBufferAttribute(d.p, 4); d.aC ||= new THREE.InstancedBufferAttribute(d.q, 4, true); const b = this.geo[sp][lod], g = new THREE.InstancedBufferGeometry(); g.index = b.index; for (const k of ['position', 'normal', 'aK']) g.setAttribute(k, b.attributes[k]); g.setAttribute('aT', d.aT); g.setAttribute('aC', d.aC); g.instanceCount = d.n;
+      d.aT ||= new THREE.InstancedBufferAttribute(d.p, 4); d.aC ||= new THREE.InstancedBufferAttribute(d.q, 4, true); const b = this.geo[sp][lod], g = new THREE.InstancedBufferGeometry(); g.index = b.index; for (const k of ['position', 'normal', 'aK', 'aL']) g.setAttribute(k, b.attributes[k]); g.setAttribute('aT', d.aT); g.setAttribute('aC', d.aC); g.instanceCount = d.n;
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (d.lo + d.hi) / 2, cz), Math.hypot(rad, (d.hi - d.lo) / 2) + 8);
       const [mat, dep] = this.tm[sp][lod], m = new THREE.Mesh(g, mat); m.customDepthMaterial = dep; m.castShadow = m.receiveShadow = lod === 'near'; m.renderOrder = 3; this.add(m, t.wx, t.wz, 0, 1, lod === 'mid' ? 0 : d.n * 20); t.trees.push({ m, d, sp, lod, cx, cz });
     };

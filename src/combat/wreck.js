@@ -23,7 +23,7 @@ export class Wrecks {
     this.e = engine; this.w = engine.world; this.fx = fx; this.life = life; this.T = targets; this.sound = sound; const s = engine.scene;
     const mk = (geo, n, mat = life.mat, col = 'aCol', shadow = true) => { const m = new THREE.InstancedMesh(geo, mat, n); if (col) geo.setAttribute(col, new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; s.add(m); return m; };
     this.piles = new Map(); this.heaps = [0, 1, 2].map((i) => mk(heap(i * 20 + 3), 420)); this.heapT = 0;
-    this.cars = []; this.carM = life.models.map(({ m }) => mk(share(m.geometry), 26)); this.folk = []; this.folkM = [life.pm, life.sm].map((m) => { const g = share(m.geometry), n = mk(g, 70, m.material); g.setAttribute('aW', new THREE.InstancedBufferAttribute(new Float32Array(140).fill(2), 2)); return n; });
+    this.cars = []; this.carM = life.models.map(({ m }) => mk(share(m.geometry), 26)); this.folk = [];
     this.ruins = new Ruins(engine, this); this.logs = []; this.logM = [0, 1].map((sp) => mk(share2(this.w.geo[sp].near), 110, fallenTree(sp), 'aC'));
     this.fires = []; this.scars = []; this.scarI = 0; this.overlay(); this.light = new THREE.PointLight('#ffae5a', 0, 0, 1.5); s.add(this.light); this.lightE = 0;
     this.w.onTile = (t) => this.pileTile(t); const drop = this.w.onDrop; this.w.onDrop = (t) => { drop?.(t); this.ruins.leave(t); this.piles.delete(t.key); this.heapT = 0; };
@@ -79,16 +79,21 @@ export class Wrecks {
     this.carM.forEach((m, i) => { if (m.count || n[i]) m.instanceMatrix.needsUpdate = m.geometry.attributes.aCol.needsUpdate = true; m.count = n[i]; });
   }
 
-  // ---- people fly off in an arc and vanish in a puff ----
-  toss(c, from, power, ski = false) { const L = ski ? this.life.skiers : this.life.people, i = L.indexOf(c); if (i < 0) return; L.splice(i, 1); const dx = c.X - from.x, dz = c.Z - from.z, l = Math.hypot(dx, dz) || 1, k = .7 + R() * .6; if (this.folk.length > 90) { const q = this.folk.findIndex((f) => !f.held); if (q >= 0) this.folk.splice(q, 1); } this.folk.push({ ski, x: c.X, y: c.Y + .9, z: c.Z, vx: dx / l * power * k * .7 + (R() - .5) * 4, vy: power * (.55 + R() * .35) + 3, vz: dz / l * power * k * .7 + (R() - .5) * 4, a: [0, R() * 6.28, 0], w: [(R() - .5) * 13, (R() - .5) * 5, (R() - .5) * 13], h: c.h || 1, col: c.col, t: 0 }); }
-  folkStep(dt) {
-    const o = this.w.origin, n = [0, 0]; this.folk = this.folk.filter((c) => { // held: an alien carries this one, safe: let go again, it floats down to where it was walking
-      if (c.safe) { const s = c.safe, k = Math.min(1, dt * 1.5); c.vy = Math.max(-7, c.vy - 9 * dt); c.y += c.vy * dt; c.x += (s.X - c.x) * k; c.z += (s.Z - c.z) * k; c.a[0] *= 1 - k; c.a[2] *= 1 - k; if (c.y < s.Y + 1) { s.fl = 3; this.life.people.push(s); return false; } }
-      else if (!c.held) { c.t += dt; c.vy -= 15 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; for (let i = 0; i < 3; i++) c.a[i] += c.w[i] * dt; const g = this.ground(c.x, c.z, c.y); if (c.y < g + .5 && c.vy < 0 || c.t > 6) { this.poof(P.set(c.x, Math.max(c.y, g + .5), c.z), c.col); return false; } } const k = c.ski ? 1 : 0, i = n[k]; if (i < 70) { n[k]++; M.compose(P.set(c.x - o.x, c.y - o.y, c.z - o.z), Qt.setFromEuler(E.set(c.a[0], c.a[1], c.a[2])), S.set(c.h, c.h, c.h)).multiply(N.makeTranslation(0, -.95, 0)); this.folkM[k].setMatrixAt(i, M); this.folkM[k].geometry.attributes.aCol.setXYZ(i, c.col.r, c.col.g, c.col.b); } return true; });
-    this.folkM.forEach((m, i) => { if (m.count || n[i]) m.instanceMatrix.needsUpdate = m.geometry.attributes.aCol.needsUpdate = true; m.count = n[i]; });
+  // ---- people who were hit: they fall the way the push sends them and stay down for a while ----
+  toss(c, from, power, ski = false, at = null) { // at: a bullet, { x, y, z, bone } and where it was going, dx dy dz
+    const L = ski ? this.life.skiers : this.life.people, i = L.indexOf(c), F = this.life.folk; if (i < 0) return null; L.splice(i, 1); if (!c.fig) return null; const D = F.doll(c, c.X, c.Y, c.Z, (c.dx || 0) * (c.now || 0), 0, (c.dz || 0) * (c.now || 0));
+    if (at) { const k = Math.min(9, 2.2 + power * .35); D.hit(at.x, at.y, at.z, at.dx * k, at.dy * k * .4 + .3, at.dz * k, .5); D.stiff = at.head ? .35 : 1; } else { const dx = c.X - from.x, dz = c.Z - from.z, l = Math.hypot(dx, dz) || 1, k = power * (.55 + R() * .35); D.all(dx / l * k, power * .42 + 1, dz / l * k, (R() - .5) * 5); D.stiff = 0; }
+    const f = { ski, who: c, D, t: 0, x: c.X, y: c.Y, z: c.Z }; this.folk.push(f); let n = 0; for (const q of this.folk) if (q.D) n++; if (n > 34) this.bury(this.folk.find((q) => q.D)); return f;
   }
-  poof(p, col) { const q = p.clone(); for (let i = 0; i < 6; i++) { const a = R() * 6.283; this.fx.emit(q, A.set(Math.cos(a) * 3, 1 + R() * 2.4, Math.sin(a) * 3), { l: .5 + R() * .4, s0: .7, s1: 1.7, c: [.95, .93, .88], a: .95, k: K.puff, drag: 3 }); } for (let i = 0; i < 6; i++) { const a = R() * 6.283; this.fx.emit(q, A.set(Math.cos(a) * 5, 2 + R() * 5, Math.sin(a) * 5), { l: .5 + R() * .3, s0: .22, s1: .02, c: i % 2 ? [col.r * 3 + .4, col.g * 3 + .4, col.b * 3 + .4] : [3, 2.4, .8], a: 1, k: K.glow, drag: 2, g: 6 }); } }
-
+  bury(f) { const i = this.folk.indexOf(f); if (i >= 0) this.folk.splice(i, 1); this.life.folk.strip(f.who); }
+  folkStep(dt) { // held: an alien carries this one, safe: let go again, it floats down to where it was walking
+    const F = this.life.folk, cam = this.e.abs, gr = (x, z, y) => this.ground(x, z, y); if (!F.on) return; for (const c of [...this.folk]) {
+      c.t += dt; if (!c.D && !c.held && !c.safe) { F.dangle(c.who, 0, c.x, c.y - .9, c.z, Qt.setFromEuler(E.set(...c.a)), 1); if (!c.who.fig) { this.bury(c); continue; } c.D = F.doll(c.who, c.x, c.y - .9, c.z, c.vx || 0, c.vy || 0, c.vz || 0); c.D.stiff = 0; c.t = 0; }
+      const dist = Math.hypot(c.x - cam.x, c.y - cam.y, c.z - cam.z); if (c.D) { if (c.t > 42 || dist > 420) { this.bury(c); continue; } F.fallen(c.who, c.D, dt, gr, dist); c.x = c.D.o[0] + c.D.p[0]; c.y = c.D.o[1] + c.D.p[1]; c.z = c.D.o[2] + c.D.p[2]; if (c.who.fig) F.c.s.fade(c.who.fig.r, Math.max(0, (c.t - 40) / 2)); if (c.D.touch > 3 && !(c.thud > c.t)) { c.thud = c.t + .5; this.sound?.gear?.('thump', dist); } continue; }
+      if (c.safe) { const s = c.safe, k = Math.min(1, dt * 1.5); c.vy = Math.max(-7, c.vy - 9 * dt); c.y += c.vy * dt; c.x += (s.X - c.x) * k; c.z += (s.Z - c.z) * k; c.a[0] *= 1 - k; c.a[2] *= 1 - k; if (c.y < s.Y + 1) { s.fl = 3; this.life.people.push(s); this.folk.splice(this.folk.indexOf(c), 1); continue; } }
+      F.dangle(c.who, dt, c.x, c.y - .9, c.z, Qt.setFromEuler(E.set(...c.a)), dist);
+    }
+  }
   // ---- lamp posts and signals that were run over ----
   masts(props) { this.mastL = []; this.mastM = [props.lamp, props.sig].map((m) => { const g = new THREE.InstancedMesh(share(m.geometry), props.mat, 14); g.count = 0; g.frustumCulled = false; g.castShadow = true; this.e.scene.add(g); return g; }); }
   mast(q, vx, vz) { const l = Math.hypot(vx, vz) || 1; if (this.mastL.length > 12) this.mastL.shift(); this.mastL.push({ k: q.big ? 1 : 0, x: q.x, y: q.y, z: q.z, r: q.r, vx: vx * .75, vy: 1.5 + Math.min(5, l * .12), vz: vz * .75, ax: vz / l, az: -vx / l, a: 0, w: Math.min(5, .8 + l * .10), t: 0 }); }
@@ -114,8 +119,8 @@ export class Wrecks {
     for (const d of this.domes) { if (d.t > .5) { d.visible = false; continue; } d.t += dt; const k = d.t / .42; d.visible = k < 1; if (!d.visible) continue; d.position.set(d.w[0] - o.x, d.w[1] - o.y, d.w[2] - o.z); d.scale.setScalar(d.r * (.25 + 1.9 * Math.sqrt(k))); d.material.uniforms.uK.value = (1 - k) ** 1.6; }
     this.lightE *= Math.exp(-9 * dt); this.light.intensity = this.lightE > 1 ? this.lightE : 0; if (this.lightP) this.light.position.set(this.lightP[0] - o.x, this.lightP[1] - o.y, this.lightP[2] - o.z);
   }
-  clear() { this.ruins.clear(); this.piles.clear(); this.heapT = 0; this.cars = []; this.folk = []; this.logs = []; this.mastL = []; this.fires = []; this.scars = []; this.scarI = 0; }
+  clear() { this.ruins.clear(); this.piles.clear(); this.heapT = 0; this.cars = []; for (const f of this.folk) this.life.folk.strip(f.who); this.folk = []; this.logs = []; this.mastL = []; this.fires = []; this.scars = []; this.scarI = 0; }
 }
-const share2 = (g) => { const n = new THREE.BufferGeometry(); n.index = g.index; for (const k of ['position', 'normal', 'aK']) n.setAttribute(k, g.attributes[k]); return n; };
+const share2 = (g) => { const n = new THREE.BufferGeometry(); n.index = g.index; for (const k of ['position', 'normal', 'aK', 'aL']) n.setAttribute(k, g.attributes[k]); return n; };
 const hit = (F, a, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const zi = F[(a + i) * 2 + 1], zj = F[(a + j) * 2 + 1]; if (zi > z !== zj > z && x < (F[(a + j) * 2] - F[(a + i) * 2]) * (z - zi) / (zj - zi) + F[(a + i) * 2]) c = !c; } return c; };
 const _s = {};
