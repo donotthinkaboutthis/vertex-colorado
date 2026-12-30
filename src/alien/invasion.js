@@ -10,6 +10,7 @@ import * as walker from './walker.js';
 import * as saucer from './saucer.js';
 import * as trooper from './trooper.js';
 import { Hud } from './hud.js';
+import { Gangs } from './gangs.js';
 // The invasion: which towns are taken, the base in each of them, everything that defends it, and the health of the player.
 // All places are absolute map metres. Only the town you are close to is alive, the others are just a tower with a beam above it.
 const V3 = THREE.Vector3, R = Math.random, T = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), KIND = { crawl: crawler, walk: walker, disc: saucer, troop: trooper }, FIX = { crawl: 4, troop: 7, pod: 6, disc: 12, walk: 20 };
@@ -25,9 +26,10 @@ export class Invasion {
     this.feelers = new Feelers(s, 40); this.lights = new Lights(engine, 90); this.cones = new Cones(engine, 10); this.hud = new Hud();
     const k = this.w.meta, at = (la, lo) => [(lo - k.lon0) * k.kx, (k.lat0 - la) * k.kz]; this.on = saved.on !== false; const free = new Set(saved.free || []);
     this.towns = TOWNS.map(([name, la, lo, ga, go, lv]) => { const [x, z] = at(la, lo), max = LEVELS[lv].hp, t = { name, x, z, gate: at(ga, go), lv, free: free.has(name), hive: null }; t.hive = { foe: true, kind: 'hive', mid: 0, town: t, X: x, Z: z, y: 0, Y: 0, r: 9, hp: max * clamp(saved.hp?.[name] ?? 1, .05, 1), max, flash: 0, charge: 0, orb: 3, whip: 2, ph: lv * 2.1, seen: 0, arms: [] }; return t; });
-    this.you = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, form: 'car', low: true, gone: true }; this.hp = 100; this.since = 9; this.red = 0; this.down = 0; this.calm = 6; this.pot = 2; this.clear(); this.far2 = 0;
+    this.you = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, form: 'car', low: true, gone: true }; this.hp = 100; this.since = 9; this.red = 0; this.down = 0; this.calm = 6; this.pot = 2; this.gangs = new Gangs(this); this.clear(); this.far2 = 0;
   }
-  clear() { for (const k of ['walk', 'disc', 'crawl']) for (const u of this[k] || []) { for (const h of [u.hold, ...(u.arms || []).map((a) => a.hold)]) if (h) this.drop(h); } this.crawl = []; this.troop = []; this.gibs = []; this.walk = []; this.disc = []; this.pods = []; this.shot = []; this.town = this.hive = null; this.end = null; this.timer = { crawl: 4, walk: 30, disc: 16, troop: 8 }; this.life.brave = false; }
+  get live() { return !!this.town || this.gangs.on; }
+  clear() { this.gangs.reset(); for (const k of ['walk', 'disc', 'crawl']) for (const u of this[k] || []) { for (const h of [u.hold, ...(u.arms || []).map((a) => a.hold)]) if (h) this.drop(h); } this.crawl = []; this.troop = []; this.gibs = []; this.walk = []; this.disc = []; this.pods = []; this.shot = []; this.town = this.hive = null; this.end = null; this.timer = { crawl: 4, walk: 30, disc: 16, troop: 8 }; this.life.brave = false; }
   get left() { return this.towns.filter((t) => !t.free); }
   save() { const hp = {}; for (const t of this.towns) if (!t.free && t.hive.hp < t.hive.max) hp[t.name] = +(t.hive.hp / t.hive.max).toFixed(3); this.ui.save({ on: this.on, free: this.towns.filter((t) => t.free).map((t) => t.name), hp }); }
   set(on) { this.on = on; if (!on) { this.clear(); this.hp = 100; if (this.down > 0) { this.down = 0; this.ui.back(null); } } this.calm = 4; this.save(); }
@@ -37,7 +39,7 @@ export class Invasion {
   ground(x, z, y) { return this.w.surface(x, z, y ?? this.w.heightAt(x, z) + 1.5, _s).y; }
   top(x, z) { let h = this.w.heightAt(x, z); this.w.buildingAt(x, z, .6, (i, t, nx, nz, d, y1) => { if (y1 > h) h = y1; }); return h; }
   far(p) { const c = this.e.abs; return Math.hypot((p.X ?? p.x) - c.x, (p.Y ?? p.y) - c.y, (p.Z ?? p.z) - c.z); }
-  ring(a, b) { const h = this.hive; let x = h.X, z = h.Z; for (let i = 0; i < 9; i++) { const t = R() * T, r = a + (b - a) * Math.sqrt(R()); x = h.X + Math.cos(t) * r; z = h.Z + Math.sin(t) * r; let bad = this.w.coverAt(x, z) === C.water; if (!bad) this.w.buildingAt(x, z, 2, () => { bad = true; }); if (!bad) break; } return [x, z]; }
+  ring(a, b, u) { const g = u?.gang; if (g) { a = 2; b = 17; } const h = g || this.hive; let x = h.X, z = h.Z; for (let i = 0; i < 9; i++) { const t = R() * T, r = a + (b - a) * Math.sqrt(R()); x = h.X + Math.cos(t) * r; z = h.Z + Math.sin(t) * r; let bad = this.w.coverAt(x, z) === C.water; if (!bad) this.w.buildingAt(x, z, 2, () => { bad = true; }); if (!bad) break; } return [x, z]; }
   sees(x, y, z) { const u = this.you, d = A.set(u.x - x, u.y - y, u.z - z), l = d.length(); if (l < 3) return true; d.divideScalar(l); this.T.solid(B.set(x, y, z), d, Object.assign(_h, { k: 'none', d: l - 1.5, b: -1 })); return _h.k === 'none'; }
   pay(c) { if (this.calm > 0 || this.pot < c) return false; this.pot -= c; return true; }
   first(u) { const n = Math.ceil(this.disc.length * (this.you.low ? .5 : .75)); let k = 0; for (const q of this.disc) { if (q === u) return k < n; if (!q.dead) k++; } return false; }
@@ -55,7 +57,7 @@ export class Invasion {
 
   // ---- the player ----
   hurt(n, x, y, z, soft = false) { // soft: a steady burn instead of a knock
-    if (this.you.gone || this.down > 0) return; n *= (this.town ? LEVELS[this.town.lv].bite : 1) * (this.pl.tf < 1 ? .5 : 1) * (this.pl.form === 'foot' ? .8 : 1); this.wound(n, x, y, z, soft); }
+    if (this.you.gone || this.down > 0) return; n *= (this.town ? LEVELS[this.town.lv].bite : .6) * (this.pl.tf < 1 ? .5 : 1) * (this.pl.form === 'foot' ? .8 : 1); this.wound(n, x, y, z, soft); }
   harm(n, x, y, z) { if (this.down > 0 || this.pl.gone || this.pl.pending || !(n > .5)) return; this.wound(n, x, y, z, false); } // falls, cars and your own blasts. Also counts while no aliens are around
   wound(n, x, y, z, soft) {
     this.hp -= n; this.since = 0; this.red = Math.min(1, this.red + (soft ? n * .09 : .25 + n * .03)); const c = this.pl.cam; c.shake = Math.max(c.shake, soft ? .12 : Math.min(.7, .18 + n * .025)); if (!soft) this.sound.alien('hurt', 0, n); else this.sound.alien('burn', 0);
@@ -66,7 +68,7 @@ export class Invasion {
   lose() {
     const p = this.pl, o = p.pos, y = o.y + MID[p.form], q = D.set(o.x, y, o.z).clone(); this.hp = 0; this.down = 2.6; p.gone = true; p.hide(); if (p.form === 'foot') { p.fall(); this.sound.alien('down', 0); this.ui.lost(this.town); return; } p.vel.set(0, 0, 0); this.fx.boom(q, p.form === 'mech' ? 8 : 5, this.ground(o.x, o.z, o.y + 1), { air: p.form === 'jet' }); this.arms.wreck.flash(q, 10); this.arms.wreck.dome(q, 11); this.arms.wreck.debris(q, 22, 15, [.45, .05, .04], .4); this.arms.wreck.debris(q, 14, 12, [.2, .2, .22], .35); this.arms.wreck.smokeAt(o.x, o.y + .5, o.z, 1.8, 6, true); this.arms.kick(1); this.sound.boom(0, 16); this.sound.alien('lost', 0); this.ui.lost(this.town);
   }
-  arrived() { this.hp = 100; this.since = 9; this.red = 0; this.down = 0; this.calm = 5.5; this.pl.gone = false; this.shot = []; for (const u of [...this.crawl, ...this.troop]) if (!u.dead && this.off(u.X, u.Y, u.Z) < 90) { [u.X, u.Z] = this.ring(24, 90); u.y = this.ground(u.X, u.Z); u.air = false; } }
+  arrived() { this.hp = 100; this.since = 9; this.red = 0; this.down = 0; this.calm = 5.5; this.pl.gone = false; this.shot = []; for (const u of [...this.crawl, ...this.troop]) if (!u.dead && this.off(u.X, u.Y, u.Z) < 90) { [u.X, u.Z] = this.ring(24, 90, u); u.y = this.ground(u.X, u.Z); u.air = false; } }
   near() { let b = null, d = 1e9; for (const t of this.towns) { if (t.free) continue; const q = Math.hypot(t.x - this.pl.pos.x, t.z - this.pl.pos.z); if (q < d) { d = q; b = t; } } return [b, d]; }
   gate(x, z, form) { // a place to arrive that is not right under a base: [x, z, yaw] or null
     if (!this.on) return null; const m = form === 'jet' ? 1300 : 300; for (const t of this.towns) { if (t.free || Math.hypot(t.x - x, t.z - z) > m) continue; let [a, b] = t.gate; const l = Math.hypot(a - t.x, b - t.z), k = form === 'jet' ? 1700 / l : 1; a = t.x + (a - t.x) * k; b = t.z + (b - t.z) * k; return [a, b, Math.atan2(a - t.x, b - t.z)]; } return null;
@@ -74,36 +76,36 @@ export class Invasion {
 
   // ---- hits on the invaders ----
   *foes() { for (const k of ['troop', 'crawl', 'walk', 'disc', 'pods']) for (const u of this[k]) if (!u.dead && !(u.rise > .5)) yield u; } // what a controller helps you aim at
-  heard(x, z, r) { if (!this.town || this.calm > 0) return; for (const k of ['troop', 'crawl']) for (const u of this[k]) if (Math.hypot(u.X - x, u.Z - z) < r) u.mad = Math.max(u.mad || 0, 6); } // a shot nearby
+  heard(x, z, r) { if (!this.live || this.calm > 0) return; for (const k of ['troop', 'crawl']) for (const u of this[k]) if (Math.hypot(u.X - x, u.Z - z) < r) u.mad = Math.max(u.mad || 0, 6); } // a shot nearby
   sees2(o, u) { const d = D.set(u.X - o.x, u.Y - o.y, u.Z - o.z), l = d.length(); if (l < 3) return true; d.divideScalar(l); this.T.solid(o, d, Object.assign(_h, { k: 'none', d: l - 1.2 - (u.r || 0), b: -1 })); return _h.k === 'none'; }
   *all() { for (const k of ['troop', 'crawl', 'walk', 'disc', 'pods']) for (const u of this[k]) if (!u.dead) yield u; if (this.hive && !this.end) yield this.hive; }
   ray(o, d, out, pad = 0) { // the first one along a shot
-    out.part = null; const try1 = (t, u, part = null) => { if (t >= 0 && t < out.d) { out.d = t; out.k = 'alien'; out.o = u; out.t = null; out.b = -1; out.part = part; } }; if (!this.town) return;
+    out.part = null; const try1 = (t, u, part = null) => { if (t >= 0 && t < out.d) { out.d = t; out.k = 'alien'; out.o = u; out.t = null; out.b = -1; out.part = part; } }; if (!this.live) return;
     for (const u of this.crawl) if (!u.dead && u.rise < .5) try1(egg(o, d, u.X, u.Y, u.Z, u.r + pad, u.r * .9 + pad), u);
     for (const u of this.troop) if (!u.dead) trooper.ray(u, o, d, pad, rod, (t, part) => try1(t, u, part));
     for (const u of this.disc) if (!u.dead) try1(egg(o, d, u.X, u.Y + .3, u.Z, 8.5 + pad, 2.7 + pad), u);
     for (const u of this.walk) { if (u.dead) continue; try1(egg(o, d, u.X, u.Y + .5, u.Z, 5.8 + pad, 2.7 + pad), u); for (const f of u.feet) { const a = Math.atan2(f.z - u.Z, f.x - u.X), kx = u.X + Math.cos(a) * 7.6, kz = u.Z + Math.sin(a) * 7.6, ky = u.Y + 6.6; try1(rod(o, d, kx, ky, kz, f.x, f.y, f.z, .75 + pad), u); try1(rod(o, d, u.X, u.Y, u.Z, kx, ky, kz, .8 + pad), u); } }
     for (const u of this.pods) if (!u.dead) try1(egg(o, d, u.X, u.Y, u.Z, 1.6 + pad, 2 + pad), u);
-    const h = this.hive; if (this.end) return; const t = (h.X - o.x) * d.x + (h.Y - o.y) * d.y + (h.Z - o.z) * d.z; if (t < -30 || Math.hypot(o.x + d.x * Math.max(0, t) - h.X, o.y + d.y * Math.max(0, t) - h.Y, o.z + d.z * Math.max(0, t) - h.Z) > 31) return;
+    const h = this.hive; if (this.end || !h) return; const t = (h.X - o.x) * d.x + (h.Y - o.y) * d.y + (h.Z - o.z) * d.z; if (t < -30 || Math.hypot(o.x + d.x * Math.max(0, t) - h.X, o.y + d.y * Math.max(0, t) - h.Y, o.z + d.z * Math.max(0, t) - h.Z) > 31) return;
     try1(egg(o, d, h.X, h.Y, h.Z, 6.6, 6.6), h); try1(rod(o, d, h.X, h.y, h.Z, h.X, h.y + 19, h.Z, 6.4), h); try1(egg(o, d, h.X, h.y, h.Z, 13.5, 3.6), h); for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * T, k = i % 2 ? 1 : .86, c = Math.cos(a), s = Math.sin(a), c2 = Math.cos(a + .12), s2 = Math.sin(a + .12); try1(rod(o, d, h.X + c * 12, h.y, h.Z + s * 12, h.X + c * 13.3, h.y + 18, h.Z + s * 13.3, 1.9), h); try1(rod(o, d, h.X + c * 13.3, h.y + 18, h.Z + s * 13.3, h.X + c2 * 7, h.y + 40 * k, h.Z + s2 * 7, 1.3), h); }
   }
   gap(u, p) { // from a blast to the skin of an alien
     const x = p.x - u.X, y = p.y - u.Y, z = p.z - u.Z, h = Math.hypot(x, z); if (u.kind === 'disc') return Math.hypot(Math.max(0, h - 7.5), Math.max(0, Math.abs(y) - 1.6)); if (u.kind === 'hive') return Math.hypot(Math.max(0, h - 11), Math.max(0, p.y - u.y - 44)); if (u.kind === 'walk') { let g = Math.hypot(Math.max(0, h - 4.6), Math.max(0, Math.abs(y) - 1.8)); for (const f of u.feet) g = Math.min(g, Math.hypot(p.x - f.x, p.y - f.y, p.z - f.z) + 2); return g; } return Math.max(0, Math.hypot(x, y, z) - (u.r || 1));
   }
-  blast(p, r, dmg) { if (!this.town) return; for (const u of [...this.all()]) { const g = this.gap(u, p); if (g < r * 1.15) this.hit(u, dmg * Math.max(.2, 1 - g / (r * 1.25)), p, 8 + Math.min(14, r * .6)); } }
+  blast(p, r, dmg) { if (!this.live) return; for (const u of [...this.all()]) { const g = this.gap(u, p); if (g < r * 1.15) this.hit(u, dmg * Math.max(.2, 1 - g / (r * 1.25)), p, 8 + Math.min(14, r * .6)); } }
   hit(u, dmg, p, power = 9, part = null, h = null) {
     if (u.dead) return; u.mad = 9; if (u.kind === 'troop') { for (const q of this.troop) if (Math.abs(q.X - u.X) < 45 && Math.abs(q.Z - u.Z) < 45) q.mad = 8; if (trooper.wound(this, u, dmg, p, power, part, h)) this.slay(u, p, power); return; } for (const q of this.crawl) if (Math.abs(q.X - u.X) < 60 && Math.abs(q.Z - u.Z) < 60) q.mad = 9; if (u.kind === 'hive') { if (this.end) return; if (dmg > 350) dmg = 350 + (dmg - 350) * .14; if (this.pl.form === 'jet') dmg *= .5; /* the F-35 carries far more than the mech */ u.flash = Math.max(u.flash, Math.min(.55, dmg / 500 + .06)); this.drain(dmg); return; }
     u.hp -= dmg; u.flash = Math.max(u.flash, Math.min(1, dmg / u.max * 5 + .22)); if (u.hp <= 0) this.slay(u, p, power);
   }
-  slay(u, p, power) { u.dead = true; if (u.kind === 'pod') { this.goo(u.X, u.Y, u.Z, 1.7); this.fx.boom(A.set(u.X, u.Y, u.Z), 3.6, u.y, {}); this.sound.boom(this.far(u), 5); this.sound.alien('splat', this.far(u)); this.pods.splice(this.pods.indexOf(u), 1); } else KIND[u.kind].die(this, u, p, power); if (!this.end) { if (this.down <= 0) this.hp = Math.min(100, this.hp + FIX[u.kind]); this.drain(u.worth * this.hive.max); } } // whatever dies weakens the base and repairs you a little
+  slay(u, p, power) { u.dead = true; if (u.kind === 'pod') { this.goo(u.X, u.Y, u.Z, 1.7); this.fx.boom(A.set(u.X, u.Y, u.Z), 3.6, u.y, {}); this.sound.boom(this.far(u), 5); this.sound.alien('splat', this.far(u)); this.pods.splice(this.pods.indexOf(u), 1); } else KIND[u.kind].die(this, u, p, power); if (!this.end) { if (this.down <= 0) this.hp = Math.min(100, this.hp + FIX[u.kind]); if (this.hive && u.worth) this.drain(u.worth * this.hive.max); } } // whatever dies weakens the base and repairs you a little
   drain(n) { const h = this.hive, was = h.hp / h.max; h.hp -= n; const now = h.hp / h.max; for (const q of [.66, .33]) if (was > q && now <= q) this.crack(h, q); if (h.hp <= 0) this.fall(); }
   crack(h, q) { const a = R() * T, p = D.set(h.X + Math.cos(a) * 9, h.y + 18 + R() * 10, h.Z + Math.sin(a) * 9).clone(); this.fx.boom(p, 9, h.y, { air: true }); this.arms.wreck.dome(p, 10); this.arms.wreck.debris(p, 14, 14, [.12, .05, .2], .7); this.goo(p.x, p.y, p.z, 2.5); this.sound.boom(this.far(p), 14); this.sound.alien('horndown', this.far(p)); this.arms.kick(.4); this.timer.crawl = Math.min(this.timer.crawl, .5); this.timer.disc = Math.min(this.timer.disc, 3); this.save(); }
 
   // ---- contact: running creatures over, eggs, legs and the wall of the base ----
   bump(dt) {
-    const p = this.pl, o = p.pos, V = p.vel, h = this.hive, sp = Math.hypot(V.x, V.z), car = p.form === 'car', mech = p.form === 'mech', foot = p.form === 'foot'; this.knock = (this.knock || 0) - dt; if (this.end || !h) return; const wall = (x, z, r, u, k) => { // a round obstacle. Returns how hard it was hit
+    const p = this.pl, o = p.pos, V = p.vel, h = this.hive, sp = Math.hypot(V.x, V.z), car = p.form === 'car', mech = p.form === 'mech', foot = p.form === 'foot'; this.knock = (this.knock || 0) - dt; if (this.end || !this.live) return; const wall = (x, z, r, u, k) => { // a round obstacle. Returns how hard it was hit
       const dx = o.x - x, dz = o.z - z, l = Math.hypot(dx, dz) || 1, q = r + (car ? 1.6 : mech ? 1.4 : foot ? .5 : 4); if (l > q) return 0; const nx = dx / l, nz = dz / l, v = -(V.x * nx + V.z * nz); o.x += nx * (q - l); o.z += nz * (q - l); if (v <= 0) return 0; if (car) p.scrape(nx, nz, -nx * 1.6, -nz * 1.6); else { V.x += nx * v * (mech ? 1 : 1.5); V.z += nz * v * (mech ? 1 : 1.5); } if (v > 8 && this.knock < 0 && !foot) { this.knock = .6; this.hit(u, v * k, o, 9); if (p.form === 'jet') { this.hurt(16, x, o.y, z); this.arms.kick(.8); this.sound.thud(24); } } return v; };
-    if (o.y < h.y + 40) wall(h.X, h.Z, o.y > h.y + 22 ? 9 : 12.4, h, 26); if (p.form === 'jet') { for (const u of [...this.disc, ...this.walk]) if (!u.dead && this.knock < 0 && this.off(u.X, u.Y, u.Z) < 5) { this.knock = 1; this.hit(u, 500, o, 9); this.hurt(15, u.X, u.Y, u.Z); this.arms.kick(.9); this.sound.thud(26); V.y += 14; } return; }
+    if (h && o.y < h.y + 40) wall(h.X, h.Z, o.y > h.y + 22 ? 9 : 12.4, h, 26); if (p.form === 'jet') { for (const u of [...this.disc, ...this.walk]) if (!u.dead && this.knock < 0 && this.off(u.X, u.Y, u.Z) < 5) { this.knock = 1; this.hit(u, 500, o, 9); this.hurt(15, u.X, u.Y, u.Z); this.arms.kick(.9); this.sound.thud(26); V.y += 14; } return; }
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), slow = (d) => { const k = Math.max(.4, 1 - d / Math.max(sp, 1)); V.x *= k; V.z *= k; };
     for (const u of [...this.crawl, ...this.troop]) { if (u.dead || u.rise > .4) continue; const dx = u.X - o.x, dz = u.Z - o.z, dy = u.y - o.y; if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || dy > (car ? 1.8 : 5) || dy < -2.5) continue; const a = dx * fx + dz * fz, b = dz * fx - dx * fz;
       if (car) { if (Math.abs(a) > 2.5 + u.r * .7 || Math.abs(b) > 1.1 + u.r * .7) continue; if (sp > 6) { this.hit(u, 1e4, D.set(o.x - V.x * .4, o.y, o.z - V.z * .4), 5 + Math.min(20, sp * .55)); slow(1.2); this.arms.kick(.22); this.sound.thud(12); } else { const s = Math.sign(b) || 1; u.X += -fz * s * dt * 5; u.Z += fx * s * dt * 5; } } else if (foot) { const l = Math.hypot(dx, dz) || 1, q = u.r * .7 + .3; if (l < q && !u.air) { o.x -= dx / l * (q - l) * .5; o.z -= dz / l * (q - l) * .5; } } else if (Math.hypot(dx, dz) < u.r + 1.1 && !u.air && (sp > 5 || p.squash > .1)) { this.hit(u, 1e4, o, 7); this.arms.kick(.16); this.sound.thud(9); } } // the mech stamps on them
@@ -158,12 +160,12 @@ export class Invasion {
 
   // ---- a town wakes up when you come near ----
   enter(t) {
-    this.clear(); this.town = t; const h = this.hive = t.hive, L = LEVELS[t.lv]; this.life.brave = true; h.arms = []; h.y = this.w.heightAt(h.X, h.Z); h.Y = h.y + shape.HIVE.heart; h.volley = 0; h.orb = 4; this.calm = Math.max(this.calm, 2.5); this.pot = 1; let a = t.lv * 1.7;
+    const G = this.gangs.list, W = this.gangs.wait, gt = this.troop.filter((u) => u.gang), gc = this.crawl.filter((u) => u.gang); this.clear(); this.gangs.list = G; this.gangs.wait = W; this.troop.push(...gt); this.crawl.push(...gc); this.town = t; const h = this.hive = t.hive, L = LEVELS[t.lv]; this.life.brave = true; h.arms = []; h.y = this.w.heightAt(h.X, h.Z); h.Y = h.y + shape.HIVE.heart; h.volley = 0; h.orb = 4; this.calm = Math.max(this.calm, 2.5); this.pot = 1; let a = t.lv * 1.7;
     for (let i = 0, n = 0; n < PODS && i < 70; i++) { a += 1.257 + R() * .5; const r = 27 + R() * 38, x = h.X + Math.cos(a) * r, z = h.Z + Math.sin(a) * r, y = this.w.heightAt(x, z); if (this.w.coverAt(x, z) === C.water || Math.abs(y - h.y) > 9) continue; const q = this.w.roadAt(x, z, y + 1.5, 1.5); if (q && q.kind < 7) continue; let bad = false; this.w.buildingAt(x, z, 2.4, () => { bad = true; }); if (bad || this.pods.some((p) => Math.hypot(p.X - x, p.Z - z) < 12)) continue; n++; this.pods.push({ foe: true, kind: 'pod', mid: 0, X: x, y, Y: y + 1.75, Z: z, r: 1.6, hp: 240, max: 240, worth: .06, flash: 0, ph: R() * 6, yaw: R() * 6 }); }
     for (let i = 0; i < L.n[0]; i++) this.crawl.push(crawler.make(this, ...this.ring(26, 200))); for (let i = 0; i < L.n[3]; i++) this.troop.push(trooper.make(this, ...this.ring(24, 150))); for (let i = 0; i < L.n[1]; i++) this.walk.push(walker.make(this, ...this.ring(55, 130))); for (let i = 0; i < L.n[2]; i++) this.disc.push(saucer.make(this, ...this.ring(60, 240), 40 + R() * 30));
   }
   reinforce(dt) { // the base sends out replacements
-    const L = LEVELS[this.town.lv], h = this.hive, t = this.timer, live = (k) => this[k].filter((u) => !u.dead).length; for (const [k, n, wait] of [['crawl', L.n[0], 5.5 - this.town.lv * .7], ['walk', L.n[1], 48 - this.town.lv * 4], ['disc', L.n[2], 24 - this.town.lv * 2], ['troop', L.n[3], 7.5 - this.town.lv * .8]]) { if (live(k) >= n) { t[k] = Math.max(t[k], wait * .6); continue; } if ((t[k] -= dt) > 0) continue; t[k] = wait * (.8 + R() * .4);
+    const L = LEVELS[this.town.lv], h = this.hive, t = this.timer, live = (k) => this[k].filter((u) => !u.dead && !u.gang).length; for (const [k, n, wait] of [['crawl', L.n[0], 5.5 - this.town.lv * .7], ['walk', L.n[1], 48 - this.town.lv * 4], ['disc', L.n[2], 24 - this.town.lv * 2], ['troop', L.n[3], 7.5 - this.town.lv * .8]]) { if (live(k) >= n) { t[k] = Math.max(t[k], wait * .6); continue; } if ((t[k] -= dt) > 0) continue; t[k] = wait * (.8 + R() * .4);
       if (k === 'crawl') { const a = R() * T, r = 17 + R() * 10; this.crawl.push(crawler.make(this, h.X + Math.cos(a) * r, h.Z + Math.sin(a) * r, 1)); } else if (k === 'troop') { const [x, z] = this.ring(18, 70); this.troop.push(trooper.make(this, x, z, 1)); this.sound.alien('grab', this.far({ X: x, Y: h.y, Z: z })); } else if (k === 'walk') { const [x, z] = this.ring(45, 90); this.walk.push(walker.make(this, x, z, 1)); this.sound.alien('horn', this.far(h)); } else { const u = saucer.make(this, h.X, h.Z); u.Y = h.y + 60; u.vy = 10; this.disc.push(u); } }
   }
 
@@ -174,6 +176,8 @@ export class Invasion {
     if (dt > 0) {
       const [t, d] = this.near(), wake = p.form === 'jet' ? WAKE.jet : WAKE.low; if (!this.end) { if (t && t !== this.town && d < wake && this.w.tileAt(t.x, t.z) && !p.pending) this.enter(t); else if (this.town && Math.hypot(this.town.x - you.x, this.town.z - you.z) > SLEEP) { this.save(); this.clear(); } } if (t && t === this.town && d < (p.form === 'jet' ? 1900 : 800) && !t.met && !p.pending && this.down <= 0) { t.met = true; this.ui.met(t); this.sound.alien('horn', 60); }
       if (this.town) { if ((this.keep = (this.keep ?? 10) - dt) < 0) { this.keep = 10; const h = this.hive.hp; if (h !== this.kept && !this.end) { this.kept = h; this.save(); } } const L = LEVELS[this.town.lv]; this.pot = Math.min(5, this.pot + L.rate * (p.form === 'car' ? .85 : 1) * dt); if (this.end) this.ending(dt); else { this.tower(this.hive, dt); this.reinforce(dt); this.bump(dt); } if (this.town) { for (const k in KIND) this[k] = this[k].filter((u) => KIND[k].step(this, u, dt)); for (const u of this.pods) u.flash = Math.max(0, u.flash - dt * 6); trooper.pieces(this, dt); this.shots(dt); } }
+      else if (this.gangs.on || this.shot.length || this.gibs.length || this.troop.length || this.crawl.length) { this.pot = Math.min(4, this.pot + .8 * dt); this.bump(dt); for (const k of ['troop', 'crawl']) this[k] = this[k].filter((u) => KIND[k].step(this, u, dt)); trooper.pieces(this, dt); this.shots(dt); }
+      this.gangs.update(dt);
     } this.show(dt);
   }
   show(dt) { // hand everything to the graphics card
@@ -183,8 +187,8 @@ export class Invasion {
       if (d < 15000 && up > .02) { const s = h === this.hive ? h.charge : .35; H.hive.add(this.mat(h.X, h.y - (1 - up) * 12, h.Z, 0, 1).scale(S.set(1 + (1 - up) * .5, up, 1 + (1 - up) * .5)), h.flash, h.ph, E ? 0 : live, .25 + s * .9); }
       if (k > .01) { this.lights.add(h.X, h.y + 24, h.Z, h.X, h.y + 2700, h.Z, 4.6, .34, [.42, 1.5, .24], (.62 + .38 * live) * w * k, .0021); }
     }
-    if (this.town) {
-      for (const k in KIND) for (const u of this[k]) KIND[k].draw(this, u); trooper.drawPieces(this); for (const u of this.pods) H.pod.add(this.mat(u.X, u.y, u.Z, u.yaw, 1), u.flash, u.ph, 0, 0); const h = this.hive; if (!this.end || this.end.t < 2.8) for (const a of h.arms) { const t = a.tip, r = a.root, b = D.copy(r).lerp(t, .45), l = r.distanceTo(t); b.x += Math.cos(a.a) * 5; b.z += Math.sin(a.a) * 5; b.y += Math.min(12, 4 + l * .3); this.feelers.add(r, b, t, 1.15, .14, h.ph + a.i * 2, a.st === 'whip' ? .2 : .8); }
+    if (this.town || this.troop.length || this.crawl.length || this.gibs.length || this.shot.length) {
+      for (const k in KIND) for (const u of this[k]) KIND[k].draw(this, u); trooper.drawPieces(this); for (const u of this.pods) H.pod.add(this.mat(u.X, u.y, u.Z, u.yaw, 1), u.flash, u.ph, 0, 0); const h = this.hive; if (h && (!this.end || this.end.t < 2.8)) for (const a of h.arms) { const t = a.tip, r = a.root, b = D.copy(r).lerp(t, .45), l = r.distanceTo(t); b.x += Math.cos(a.a) * 5; b.z += Math.sin(a.a) * 5; b.y += Math.min(12, 4 + l * .3); this.feelers.add(r, b, t, 1.15, .14, h.ph + a.i * 2, a.st === 'whip' ? .2 : .8); }
       for (const s of this.shot) { const q = s.p, v = s.v, l = v.length() || 1; if (s.k === 'bolt') { const n = Math.min(7, l * .03) / l; this.lights.add(q.x - v.x * n, q.y - v.y * n, q.z - v.z * n, q.x, q.y, q.z, s.w || .72, .36, HOT, 1.1, s.w ? .0022 : .0032); } else if (s.k === 'orb') this.lights.add(q.x, q.y, q.z, q.x, q.y, q.z, 2.1 + Math.sin(s.t * 22) * .25, .40, HOT, 1, .0045); else this.lights.add(q.x, q.y, q.z, q.x, q.y, q.z, .85, .45, GREEN, 1.2, .003); }
     }
     for (const k in H) H[k].end(); this.feelers.end(); this.lights.end(); this.cones.end();
