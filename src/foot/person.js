@@ -90,7 +90,7 @@ export class Person {
     M.lookAt(A.set(0, 0, 0), dir, UP); cam.quaternion.setFromRotationMatrix(M); if (roll) cam.rotateZ(roll); lens(cam, c.fov, near); p.inTunnel = !!(p.surf.road && p.surf.road.flags & 2 && P.y < p.surf.terrain - 3); c.first = false;
   }
   // called right before the picture is drawn, when the camera has its final place
-  hold(cam) { const g0 = this.p.gun; if (g0?.shown) this.view.visible = true; if (!this.view.visible) return; this.view.position.copy(cam.position); this.view.quaternion.copy(cam.quaternion); const g = this.p.gun; if (g) g.carry(this.gunAt, this.hands, this); this.view.updateMatrixWorld(true); }
+  hold(cam) { const g0 = this.p.gun; if (g0?.shown) this.view.visible = true; else if (this.p.form !== 'foot') this.view.visible = false; if (!this.view.visible) return; this.view.position.copy(cam.position); this.view.quaternion.copy(cam.quaternion); const g = this.p.gun; if (g) g.carry(this.gunAt, this.hands, this); this.view.updateMatrixWorld(true); }
   get steady() { return this.p.grounded && this.p.vf < 1; }
 }
 export function lens(cam, fov, near) { if (Math.abs(cam.fov - fov) > .02 || cam.near !== near) { cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); } }

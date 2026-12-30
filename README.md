@@ -1,6 +1,6 @@
 # Vertex Colorado
 
-An open world exploration game in the browser. You are a mech that turns into a '67 Mustang and an F-35, free to roam a 1:1 scale map of Denver, the I-70 corridor and Summit County, Colorado.
+An open world exploration game in the browser. You are a person who can climb into anything: a mech that turns into a '67 Mustang and an F-35, or any car and truck on the road. Free to roam a 1:1 scale map of Denver, the I-70 corridor and Summit County, Colorado.
 
 ## Play locally
 
@@ -13,36 +13,49 @@ Needs Node 20 or newer and a browser with WebGL2. `npm run build` writes the sit
 
 ## Controls
 
+### On foot
+
+| Keyboard and mouse | Xbox controller | Action |
+| --- | --- | --- |
+| W A S D, Shift | Left stick, press it | Walk, sprint |
+| Space | A | Jump. In the air: open the parachute |
+| C | B | Crouch, or slide while sprinting |
+| F or E | Y | Get in or out of any vehicle, jump out in the air |
+| 4, 5, 6 | D-pad left, up, right | Call the mech, Mustang or F-35 to you |
+| Left mouse, right mouse | RT, LT | Fire, aim |
+| 1, 2, 3 or wheel | LB | Pistol, main gun, special gun |
+| R | X | Reload |
+| G, Q | RB | Grenade, punch (RB punches when something is close) |
+| B | Hold LB | Loadout |
+| V | Press the right stick | First or third person |
+
+### In a vehicle
+
 | Key | Action |
 | --- | --- |
-| 1, 2, 3 or F | Mech, Mustang, F-35 |
+| F | Get out |
+| 1, 2, 3 | Mech, Mustang, F-35 |
 | W A S D | Move, steer, bank |
 | Shift | Sprint or boost |
 | Space | Jump jets, handbrake, climb |
 | C | Dive (F-35), look behind (Mustang) |
-| Left mouse or G | Fire (mech, F-35) |
-| Right mouse | Aim |
+| Left mouse or G, right mouse | Fire, aim (mech, F-35) |
 | Z, X or 4 to 8 | Change weapon: guns, rockets, missiles, bombs, laser |
-| M | Map and travel |
-| R, Q, E | Radio on or off, previous and next station |
-| V, T, H, P | Camera, time of day, horn, photo |
-| Esc | Menu |
+| V | Camera: near, far, first person |
 
-### Xbox controller
+Everywhere: M map and travel, N radio, T time of day, H horn, P photo, Esc menu.
 
-Plug in or pair the controller, then press any button.
-
-| Control | Action |
+| Controller | Action |
 | --- | --- |
+| Y | Get out |
 | D-pad left, up, right | Mech, Mustang, F-35 |
-| D-pad down | Choose a radio station |
+| D-pad down | Radio, hold it to move time forward |
 | Left stick | Walk, steer, fly |
 | RT, LT | Mech: fire and aim. Mustang: gas and brake. F-35: throttle up and down |
 | RB | Mech and F-35: fire. Mustang: handbrake |
 | X, B | Weapon before, next weapon. In the Mustang, look behind and horn. In menus, B goes back |
 | A | Jump jets, handbrake, climb |
-| LB | Sprint, boost, afterburner. Pressing the left stick does the same, but in the Mustang it is the horn |
-| Y | Next radio station, hold it to move time forward |
+| LB | Sprint, boost, afterburner |
 | Right stick | Look. Press to change camera |
 | View, Menu | Map and travel, menu |
 
@@ -54,6 +67,7 @@ Vibration and flight stick direction are in the menu, and so are separate volume
 
 Ten towns start with an alien base: Dillon, Keystone, Frisco, Breckenridge, Winter Park, Georgetown, Idaho Springs, Evergreen, Golden and downtown Denver. A green beam stands over each of them, and the map shows them too. Destroy the base to free the town.
 
+- Soldiers on two legs keep their distance and fire in bursts. Every head, arm and leg is hit on its own and comes off: without a head they drop, without the right arm they lose the gun and use claws, without a leg they crawl.
 - Creatures on the ground hunt people, leap at you and spit.
 - Three legged war machines grab people with their tentacles, stomp and fire a heat ray.
 - Saucers beam people up, circle you, chase the F-35 and can lift the mech or the Mustang.
@@ -62,6 +76,22 @@ Ten towns start with an alien base: Dillon, Keystone, Frisco, Breckenridge, Wint
 You have 100 health in every form. It comes back after five seconds without a hit, and a little with every alien you destroy. At zero you are rebuilt on a road outside the town and the base keeps its damage. Every creature, egg, war machine and saucer you destroy weakens the base, so the Mustang can fight by running them over. Free towns are saved in the browser. The menu can switch the aliens off or bring them back.
 
 The code is in `src/alien`: `towns.js` has the places and how hard each one is.
+
+## Guns
+
+Twelve guns in `src/foot/guns.js`, three pistols, five main guns and four special guns. Each one has its own sight, barrel, magazine, grip and color, saved in the browser.
+
+## Graphics
+
+All of it is made by the game itself, nothing is downloaded. In `src/render`:
+
+- `detail.js`: normal, roughness and height maps for asphalt, soil, rock, plaster, snow, brick, metal and cloth, painted from noise at the start.
+- `env.js`: the sky as an HDR picture that follows the time of day. It lights shiny surfaces and shows in windows, cars and water.
+- `light.js`: shadows that are sharp where things touch and soft further away, sun glints, and light that shines through leaves, grass, skin and snow.
+- `post.js`: ambient occlusion, light shafts, mirrored lakes, haze, clouds, bloom, motion blur and the color looks.
+- `motes.js`: leaves, snow, dust and fireflies.
+
+The menu has the graphics level, five color looks and a switch for motion blur. "Fast" turns most of it off, and the game lowers the resolution by itself when it runs slowly.
 
 ## Building destruction
 

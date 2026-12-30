@@ -85,7 +85,7 @@ export const terrainMat = patch(lambert({}), {
   if(uHQ>.5){ float f1=smoothstep(130.,25.,dist), f2=smoothstep(1500.,200.,dist); vec2 a=vec2(.93,.5); float gr=G.a, rk2=rk*(1.-snow);
     if(rk2>.02){ vec2 r1=sideMap(normalize(vNw),2.,8.,1.05*rk2*f1), r2=sideMap(normalize(vNw),2.,64.,.85*rk2*f2); a=mix(a,vec2(r1.x,mix(.5,r1.y,f1)*.6+mix(.5,r2.y,f2)*.4),rk2); }
     if(rk2<.98){ float w=1.-rk2; if(f1>0.){ float k=snow>.5?4.:gr>.5?0.:1.; vec2 t=topMap(k,k<.5?2.:4.,(k<.5?.42:k>3.?.34:.55)*w*f1); a=mix(a,mix(a,t,f1),w); } if(f2>0.){ vec2 t=topMap(snow>.5?4.:1.,64.,(gr>.5?.05:.30)*w*f2); a.y=mix(a.y,t.y,.35*w*f2); } }
-    tc*=mix(1.,.62+.76*a.y,.75*(1.-snow*.75)); gRough=mix(a.x,.62,snow*.4); gSpec=mix(.03,.045,snow); gThru=snow*.55; if(snow>.3&&dist<60.){ float g=h21(floor(vRr().xz*26.)+floor(vRr().y*9.)); vec3 vd=normalize(vW-uCam); gRough=mix(gRough,.16,step(.985,g)*step(.5,fract(g*77.+dot(vd,vec3(3.1,5.7,4.3))*4.))*smoothstep(60.,8.,dist)); } }
+    tc*=mix(1.,.62+.76*a.y,.75*(1.-snow*.75)); gRough=mix(a.x,.62,snow*.4); gSpec=mix(.03,.045,snow); gThru=snow*.30; if(snow>.3&&dist<60.){ float g=h21(floor(vRr().xz*26.)+floor(vRr().y*9.)); vec3 vd=normalize(vW-uCam); gRough=mix(gRough,.16,step(.985,g)*step(.5,fract(g*77.+dot(vd,vec3(3.1,5.7,4.3))*4.))*smoothstep(60.,8.,dist)); } }
   diffuseColor.rgb=tc;`,
 });
 

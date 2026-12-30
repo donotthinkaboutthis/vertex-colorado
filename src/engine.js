@@ -31,7 +31,7 @@ export class Engine {
     const tx = 2 * R / sh.mapSize.x, L = S.light, r = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(), up = new THREE.Vector3().crossVectors(L, r); // snap to texels so edges do not crawl
     const abs = focus, a = abs.dot(r), b = abs.dot(up); f.addScaledVector(r, Math.round(a / tx) * tx - a).addScaledVector(up, Math.round(b / tx) * tx - b);
     this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(L, 700); this.sun.target.updateMatrixWorld();
-    this.renderer.info.reset(); const e = this.cam.matrixWorld.elements; if ((this.lt -= dt) < 0) { this.lt = .3; this.lakes = this.quality ? this.world.lake(this.abs, -e[8], -e[10], 1500) : null; this.wet = []; for (const t of this.world.tiles.values()) for (const m of t.meshes) if (m.userData.r === 'water') this.wet.push(m); } this.post.render(this.scene, this.cam, this.abs, this.over, { dt, sun: this.sun, org: o, lake: this.lakes, hide: [...this.hide, ...(this.wet || [])], mask: this.mask });
+    this.renderer.info.reset(); const e = this.cam.matrixWorld.elements; if ((this.lt -= dt) < 0) { this.lt = .3; this.lakes = this.quality ? this.world.lake(this.abs, -e[8], -e[10], 1500) : null; this.wet = []; for (const t of this.world.tiles.values()) for (const m of t.meshes) if (m.userData.r === 'water') this.wet.push(m); } this.post.render(this.scene, this.cam, this.abs, this.over, { dt, sun: this.sun, org: o, lake: this.scale > .8 ? this.lakes : null, hide: [...this.hide, ...(this.wet || [])], mask: this.mask });
   }
 }
 export { S, setTime, U };
