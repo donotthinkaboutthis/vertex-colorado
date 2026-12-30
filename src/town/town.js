@@ -13,7 +13,7 @@ const KNOWN = Object.entries({ starbucks: '#1f5a42', walmart: '#1f5fa8', target:
   shell: '#d8a62a', conoco: '#a82a2a', phillips: '#a82a2a', sinclair: '#2f7a44', '7-eleven': '#2f6b3f', 'circle k': '#b03a28', maverik: '#27477c', 'kum & go': '#a82a2a', exxon: '#a82a2a', chevron: '#27568c', loaf: '#c2602a', bp: '#3f7a34', valero: '#2a6a80', texaco: '#8a2a2a', 'everyday': '#27568c' }).map(([k, c]) => [k, lin(c)]);
 const hue = (name, kind, r) => { const n = name.toLowerCase(); for (const [k, c] of KNOWN) if (n.startsWith(k) || n.startsWith('the ' + k)) return c; const p = PAINTS[kind] || PAINTS[10]; return p[Math.floor(r * p.length)]; };
 
-class Batch { // many copies of one thing
+export class Batch { // many copies of one thing
   constructor(scene, geo, mat, max, shadow) { this.max = max; this.n = 0; const m = this.m = new THREE.InstancedMesh(geo, mat, max); this.i = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); geo.setAttribute('aI', this.i); m.count = 0; m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); }
   add(m, c, w) { const i = this.n; if (i >= this.max) return -1; this.n++; this.m.setMatrixAt(i, m); this.i.setXYZW(i, c[0], c[1], c[2], w); return i; }
   end() { this.m.count = this.n; this.m.visible = this.n > 0; if (this.n) this.m.instanceMatrix.needsUpdate = this.i.needsUpdate = true; }
