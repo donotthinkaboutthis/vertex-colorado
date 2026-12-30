@@ -48,7 +48,7 @@ export class Johnny {
   // both hands on a gun whose place is the matrix m. left: where the other hand is, seen from the gun
   grip(b, m, g, left, pr, pl) {
     const dir = (x, y, z, v) => v.set(x, y, z).transformDirection(m), low = g.low; C2.set(.016, low ? .035 : -.036, .026).applyMatrix4(m); this.hand(b, 1, C2, dir(-.10, -.16, -1, F), dir(-1, 0, .05, Nn2), [g.pull ? .75 : .42, 1.15, 1.2, 1.25], .55, pr);
-    const L = left || g.left; if (g.pistol) { C2.set(L[0] - .012, L[1] + .006, L[2] - .002).applyMatrix4(m); this.hand(b, 0, C2, dir(.32, -.10, -.94, F), dir(.94, .05, .3, Nn2), [1.0, 1.05, 1.1, 1.1], .35, pl); } else { C2.set(L[0] - .006, L[1] - .030, L[2] + .01).applyMatrix4(m); this.hand(b, 0, C2, dir(.62, .10, -.78, F), dir(.12, .99, .05, Nn2), [.85, .9, .95, 1.0], .75, pl); }
+    const L = left || g.left; if (g.pistol) { C2.set(L[0] - .012, L[1] + .006, L[2] - .002).applyMatrix4(m); this.hand(b, 0, C2, dir(.32, -.10, -.94, F), dir(.94, .05, .3, Nn2), [1.0, 1.05, 1.1, 1.1], .35, pl); } else { C2.set(L[0] - .004, L[1] + .002, L[2] + .01).applyMatrix4(m); this.hand(b, 0, C2, dir(.80, .12, -.58, F), dir(.10, .99, .05, Nn2), [1.0, 1.05, 1.1, 1.1], .55, pl); }
   }
   // ---- your own arms ----
   // at: the gun in front of the eyes, null when the hands are free. hands: two markers with a place and a turn

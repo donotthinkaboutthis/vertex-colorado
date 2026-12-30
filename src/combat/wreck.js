@@ -16,7 +16,7 @@ function heap(seed) { // a pile of broken walls and beams, one metre across and 
   for (let i = 0; i < 5; i++) { const a = rnd(i, seed + 31) * 6.283, r = .10 + .22 * rnd(i, seed + 32); p.box(Math.cos(a) * r, .26, Math.sin(a) * r, .022, .55 + .25 * rnd(i, seed + 33), .022, d, { ry: a, rx: 1.1 * rnd(i, seed + 34) - .2, rz: 1.6 * rnd(i, seed + 35) - .8 }); }
   return p.geo();
 }
-const share = (g) => { const n = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'aGlow']) n.setAttribute(k, g.attributes[k]); return n; };
+const share = (g) => { const n = new THREE.BufferGeometry(); n.index = g.index; for (const k of ['position', 'normal', 'color', 'aGlow']) n.setAttribute(k, g.attributes[k]); return n; };
 
 export class Wrecks {
   constructor(engine, fx, life, targets, sound) {

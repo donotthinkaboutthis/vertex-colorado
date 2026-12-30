@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { traffic } from './shapes.js';
 import { Folk } from '../people/folk.js';
 import { Part } from '../player/build.js';
+import { TRAFFIC } from '../player/models.js';
 import { bitMat } from '../world/props.js';
 import { U } from '../world/materials.js';
 import { TILE, BRIDGE, TUNNEL, ONEWAY, roadWidth } from '../world/format.js';
@@ -18,14 +19,15 @@ class Walker { constructor() { this.a = { x: 0, y: 0, z: 0 }; this.b = { x: 0, y
   end() { const L = this.t.lines; return this.dir > 0 ? this.k + 1 >= L.off[this.i + 1] - 1 : this.k - 1 <= L.off[this.i]; }
   adv(d) { this.s += d; while (this.s > this.len) { this.s -= this.len; if (this.end()) return false; this.k += this.dir; this.seg(); } return true; } }
 
+const NEAR = ['sedan', 'suv', 'truck', 'semi', 'van', 'wagon', 'jeep', 'bus'];
 const plain = (f) => { Part.low = true; const r = f(); Part.low = false; return r; }, near = (e, x, y, z, r) => (x - e.x) ** 2 + (y - e.y) ** 2 + (z - e.z) ** 2 < r * r;
 
 export class Life {
   constructor(engine) {
     this.e = engine; this.w = engine.world; this.cars = []; this.people = []; this.skiers = []; this.density = 1; const s = engine.scene;
     const cm = bitMat({ key: 'car', vPars: 'attribute vec3 aCol; varying vec3 vCol;', vBody: 'vCol=aCol;', fColor: 'float lum=max(bc.r,max(bc.g,bc.b)); gRough=lum<.05?.10:.55; gSpec=lum<.05?.05:.04; if(bc.r>.99&&bc.g<.01&&bc.b>.99){ bc=abs(vCol); gRough=.17; gSpec=.05; } if(vCol.r<0.){ gRough=.95; gSpec=.02; } if(vCol.r<0.) bc=mix(bc*.16,vec3(.030,.024,.022),.55);' }); this.mat = cm; cm.onBeforeCompile = wrapFrag(cm.onBeforeCompile, 'varying vec3 vCol;');
-    const mk = (p) => { const m = new THREE.InstancedMesh(p.geo(), cm, 70); m.geometry.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(210), 3)); m.count = 0; m.frustumCulled = false; m.castShadow = true; s.add(m); return m; }, lo = plain(traffic);
-    this.lead = []; this.models = traffic().map(([p, len, half, hp, wide, mass], i) => ({ m: mk(p), lo: mk(lo[i][0]), len, half, hp, wide, mass })); // lo: the plain version for cars that are far away
+    const mk = (g) => { const m = new THREE.InstancedMesh(g, cm, 70); m.geometry.setAttribute('aCol', new THREE.InstancedBufferAttribute(new Float32Array(210), 3)); m.count = 0; m.frustumCulled = false; m.castShadow = true; s.add(m); return m; }, lo = plain(traffic);
+    this.lead = []; this.models = lo.map(([p, len, half, hp, wide, mass], i) => ({ m: mk(TRAFFIC[NEAR[i]]), lo: mk(p.geo()), len, half, hp, wide, mass })); // lo: the plain version for cars that are far away
     this.folk = new Folk(engine); this.w.onDrop = (t) => { this.cars = this.cars.filter((c) => c.t !== t); this.people = this.people.filter((c) => c.t !== t || (this.folk.strip(c), false)); };
   }
   lane(c) { const k = c.t.lines.kind[c.i], f = c.t.lines.flags[c.i], w = roadWidth(k, f); if (k === 0) return [-3.1, .6, 4.1][c.ln % 3]; if (f & ONEWAY) return k === 1 ? 0 : [-w / 4, w / 4][c.ln % 2]; return k <= 4 ? [w * .15, w * .34][c.ln % 2] : w * .21; }
@@ -52,7 +54,7 @@ export class Life {
       const ty = Math.atan2(-c.dx, -c.dz) - (dt ? Math.atan2(side, Math.max(1, c.v) * dt) * .9 : 0); c.yaw = c.yaw === null ? ty : c.yaw + Math.atan2(Math.sin(ty - c.yaw), Math.cos(ty - c.yaw)) * Math.min(1, dt * Math.min(5, .3 + c.v)); return true;
     });
     if (dt > 0) this.bumps(dt, pl, me);
-    for (const c of this.cars) { const md = this.models[c.m], fine = near(this.e.abs, c.X, c.Y, c.Z, 80), im = fine ? md.m : md.lo, n = fine ? md.n++ : md.k++; if (n >= 70) continue; const t = c.tip; M.compose(P.set(c.X - o.x, c.Y - o.y, c.Z - o.z), Q.setFromEuler(E.set(Math.atan(c.free ? c.gy2 : c.gy) + (t ? t[0] : 0), c.yaw, t ? t[1] : 0, 'YXZ')), O); im.setMatrixAt(n, M); im.geometry.attributes.aCol.setXYZ(n, c.col.r, c.col.g, c.col.b); }
+    for (const c of this.cars) { const md = this.models[c.m], fine = near(this.e.abs, c.X, c.Y, c.Z, 62), im = fine ? md.m : md.lo, n = fine ? md.n++ : md.k++; if (n >= 70) continue; const t = c.tip; M.compose(P.set(c.X - o.x, c.Y - o.y, c.Z - o.z), Q.setFromEuler(E.set(Math.atan(c.free ? c.gy2 : c.gy) + (t ? t[0] : 0), c.yaw, t ? t[1] : 0, 'YXZ')), O); im.setMatrixAt(n, M); im.geometry.attributes.aCol.setXYZ(n, c.col.r, c.col.g, c.col.b); }
     for (const { m, lo, n, k } of this.models) for (const [q, c] of [[m, n], [lo, k]]) { q.count = Math.min(70, c); q.instanceMatrix.needsUpdate = q.geometry.attributes.aCol.needsUpdate = true; }
   }
 
