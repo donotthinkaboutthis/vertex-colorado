@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 // How light meets a surface, for every material: soft shadows that sharpen where things touch, sun glints from the roughness map, the sky mirrored by its own HDR picture, and light that shines through leaves, skin and snow.
 export const L = { uTex: { value: null }, uEnv: { value: null }, uShB: { value: null }, uShM: { value: new THREE.Matrix4() }, uShS: { value: new THREE.Vector4(.01, 1400, 0, 0) }, uHQ: { value: 1 } };
-// Light falls in two soft steps, the way a background painter lays it down: a lit side, a shaded side, and a warm edge between them
-THREE.ShaderChunk.lights_lambert_pars_fragment = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = dot( geometryNormal, directLight.direction );\n#ifdef SOFT_AT\n dotNL = smoothstep( .0, .20, dotNL ) * .56 + smoothstep( .28, .70, dotNL ) * .32 + .06 * saturate( dotNL );\n#else\n dotNL = saturate( dotNL );\n#endif');
+// Light falls in two soft steps, the way a background painter lays it down, mixed half and half with how light really falls off. The edge between lit and shaded glows warm
+THREE.ShaderChunk.lights_lambert_pars_fragment = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = dot( geometryNormal, directLight.direction );\n#ifdef SOFT_AT\n float nl0 = saturate( dotNL ); dotNL = mix( nl0, smoothstep( -.02, .24, dotNL ) * .54 + smoothstep( .28, .74, dotNL ) * .42, .55 );\n#else\n dotNL = saturate( dotNL );\n#endif').replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color * mix( vec3( 1.20, .90, .74 ), vec3( 1. ), smoothstep( .02, .42, dotNL ) );');
 // uShS: size of a metre in the shadow map, its depth in metres, whether shadows are soft
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('bool frustumTest = inFrustum && shadowCoord.z <= 1.0;', `bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
   #ifdef SOFT_AT

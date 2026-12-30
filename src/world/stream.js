@@ -26,7 +26,7 @@ export class World {
     this.treeLod = { near: new THREE.Vector4(0, 260, 0, 0), mid: new THREE.Vector4(260, 1500, 0, 0), far: new THREE.Vector4(1500, 1e6, 0, 0) };
     this.setQuality(quality);
     this.tm = [0, 1].map((s) => ({ near: treeMaterial(s, this.treeLod.near), mid: treeMaterial(s, this.treeLod.mid), far: treeMaterial(s, this.treeLod.far) }));
-    LEAF.uLeaf.value ||= leafTex(); this.geo = [{ near: pineGeo(), mid: pineGeo(6, 5), far: bare(coneGeo(4, 1)) }, { near: leafyGeo(crown), mid: leafyGeo(crown, 34, .125, 1), far: bare(blobGeo()) }];
+    LEAF.uLeaf.value ||= leafTex(); this.geo = [{ near: pineGeo(), mid: pineGeo(7, 5, .46, .11), far: bare(coneGeo(4, 1)) }, { near: leafyGeo(crown), mid: leafyGeo(crown, 34, .125, 1), far: bare(blobGeo()) }];
   }
   setQuality(q) {
     this.q = q; const L = this.treeLod; L.near.y = L.mid.x = [90, 160, 240][q]; L.mid.y = L.far.x = [650, 1050, 1500][q];

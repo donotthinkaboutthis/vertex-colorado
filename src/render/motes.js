@@ -21,7 +21,7 @@ export class Motes {
   update(dt, agl, inside) {
     const a = this.e.abs, w = this.e.world, x = this.u.uMix.value; this.m.visible = this.e.quality > 0; if (!this.m.visible) return;
     if ((this.t -= dt) < 0) { this.t = .5; const g = w.heightAt(a.x, a.z), hi = a.y - g, snow = a.y > U.uSnow.value - 120, low = hi < 45 && !inside; let tree = 0; for (let i = 0; i < 6; i++) { const q = i * 1.05, c = w.coverAt?.(a.x + Math.cos(q) * 22, a.z + Math.sin(q) * 22); if (c === 14 || c === 1 || c === 11) tree++; } this.u.uGy.value = g; const warm = U.uSnow.value > 3000 && a.y < 2950;
-      this.to.set(low && !snow ? U.uAutumn.value * Math.min(.75, .10 + tree * .12) : 0, hi < 600 && snow && !inside ? .9 : 0, low && !snow ? .8 * (1 - S.night) : 0, low && warm && tree ? S.night * .55 : 0); }
+      this.to.set(low && !snow ? U.uAutumn.value * Math.min(.75, .10 + tree * .12) : 0, hi < 600 && !inside ? Math.max(snow ? .5 : 0, this.e.weather.snow || 0) : 0, low && !snow ? .8 * (1 - S.night) : 0, low && warm && tree ? S.night * .55 : 0); }
     x.lerp(this.to, Math.min(1, dt * .8)); const B = 34 * 26 * 16 * 11; this.u.uAt.value.set(a.x % B, a.y, a.z % B); // the pattern repeats, so keep the numbers small
     this.u.uGy.value = this.u.uGy.value; this.u.uL.value.copy(S.key).multiplyScalar(S.ki * .34); this.u.uA.value.copy(S.sky).multiplyScalar(S.ai * .8);
   }

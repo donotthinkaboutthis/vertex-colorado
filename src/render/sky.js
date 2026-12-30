@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { U } from '../world/materials.js';
-// Palette keyframes by sun height in degrees. Warm, hazy, a little storybook.
+// Palette keyframes by sun height in degrees. Strong warm sun, cool blue sky light in the shade: about 5 to 1 at noon and 4 to 1 at golden hour, so shapes stand out and shadows never turn grey.
 const c = (h) => new THREE.Color(h);
 const KEYS = [
-  { e: -14, zen: c('#0b1738'), hor: c('#1c2f57'), sun: c('#2a3f6b'), key: c('#8fb0e8'), ki: .42, sky: c('#33508a'), gnd: c('#1b2440'), ai: .55, ex: 1.15 },
-  { e: -5, zen: c('#2b3b74'), hor: c('#8a6a92'), sun: c('#e9825c'), key: c('#c79ad0'), ki: .4, sky: c('#6673b4'), gnd: c('#4b3a56'), ai: .75, ex: 1.12 },
-  { e: 1, zen: c('#5a6da8'), hor: c('#c790a6'), sun: c('#ff9a5a'), key: c('#ff8a4a'), ki: 1.9, sky: c('#8f8fc6'), gnd: c('#7c5560'), ai: .95, ex: 1.05 },
-  { e: 9, zen: c('#4f86c4'), hor: c('#d8b2b0'), sun: c('#ffc07a'), key: c('#ffb066'), ki: 3.1, sky: c('#a9aecb'), gnd: c('#a07c68'), ai: 1.05, ex: 1.0 },
-  { e: 24, zen: c('#2f78c4'), hor: c('#b5d6e2'), sun: c('#ffe0b0'), key: c('#ffd9a2'), ki: 3.5, sky: c('#9db9ea'), gnd: c('#a2a07c'), ai: 1.1, ex: .95 },
-  { e: 60, zen: c('#1f68bd'), hor: c('#aed6e6'), sun: c('#fff0d2'), key: c('#fff0d8'), ki: 3.7, sky: c('#9fbff0'), gnd: c('#a0a684'), ai: 1.15, ex: .92 },
+  { e: -14, zen: c('#0a1836'), hor: c('#1b3059'), sun: c('#2a3f6b'), key: c('#8fb4ee'), ki: .50, sky: c('#2f4f8e'), gnd: c('#182442'), ai: .52, ex: 1.18 },
+  { e: -6, zen: c('#1b3a78'), hor: c('#6582b4'), sun: c('#e88a62'), key: c('#9fb2e6'), ki: .42, sky: c('#4a72bc'), gnd: c('#38405e'), ai: .92, ex: 1.16 }, // blue hour
+  { e: -1, zen: c('#33589c'), hor: c('#d09a8c'), sun: c('#ff7f42'), key: c('#ff8a52'), ki: .5, sky: c('#6a8ed0'), gnd: c('#705a62'), ai: 1.06, ex: 1.10 },
+  { e: 4, zen: c('#4478b8'), hor: c('#e6bd98'), sun: c('#ffa050'), key: c('#ff9446'), ki: 3.7, sky: c('#7598d4'), gnd: c('#94705a'), ai: .84, ex: 1.02 }, // golden hour
+  { e: 11, zen: c('#3f80c6'), hor: c('#dfcbb0'), sun: c('#ffc074'), key: c('#ffb768'), ki: 4.4, sky: c('#7fa6e4'), gnd: c('#a08a66'), ai: .86, ex: .97 },
+  { e: 26, zen: c('#2a74c6'), hor: c('#b4d6e4'), sun: c('#ffe2b2'), key: c('#ffdca6'), ki: 4.6, sky: c('#86b0f0'), gnd: c('#a0a27a'), ai: .90, ex: .92 },
+  { e: 60, zen: c('#1c66c2'), hor: c('#a8d4ea'), sun: c('#fff0d2'), key: c('#fff0d6'), ki: 4.7, sky: c('#8cb8f4'), gnd: c('#9ea882'), ai: .94, ex: .90 },
 ];
 export const S = { zen: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), key: new THREE.Color(), sky: new THREE.Color(), gnd: new THREE.Color(), ki: 1, ai: 1, ex: 1, elev: 10, dir: new THREE.Vector3(), light: new THREE.Vector3(), night: 0 };
 export function setTime(hours, day = 264) { // solar position for Denver, day 264 is late September

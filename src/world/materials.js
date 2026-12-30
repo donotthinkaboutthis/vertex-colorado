@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { L, PARS, LIT } from '../render/light.js';
 import { LEAF } from './leaves.js';
+import { AIR, LAND } from '../render/air.js';
 import { Q as BQ, PAD } from './buildings.js'; // the packed units and the overhang of building meshes
 // Uniforms every world material shares.
 export const U = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.5, .3, .5) }, uSnow: { value: 3650 }, uAutumn: { value: .5 }, uNight: { value: 0 },
   uOrg: { value: new THREE.Vector3() }, uHeight: { value: null }, uCast: { value: 1 }, uCam: { value: new THREE.Vector3() }, uSkyA: { value: new THREE.Color() }, uSkyB: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
   uFocus: { value: new THREE.Vector3() }, uGrass: { value: null }, uGrassO: { value: new THREE.Vector3() },
-  ...L, uMir: { value: null }, uMirP: { value: new THREE.Vector3(1, 1, -1e5) }, // light.js, and the mirror picture for lakes
+  ...L, ...AIR, uMir: { value: null }, uMirP: { value: new THREE.Vector3(1, 1, -1e5) }, // light.js, and the mirror picture for lakes
   uFar: { value: null }, uGnd: { value: null }, uPav: { value: null }, uLay: { value: null }, // the painted ground, see paint.js
 };
 const NOISE = `
@@ -25,7 +26,8 @@ float sunVis(vec3 w){ if(uCast<.5) return 1.; vec2 d=normalize(uSunDir.xz); floa
 const LUSH = `
 vec3 lush(vec3 c,vec3 w,float dist){ float l=dot(c,vec3(.3,.6,.1)), mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)), sat=(mx-mn)/max(mx,.01), veg=smoothstep(.10,.34,sat)*smoothstep(.62,.36,l)*smoothstep(.72,1.0,(c.g+.012)/(c.r+.01)*1.12); float a=vn(w.xz*.013), b=vn(w.xz*.0031+5.), k=clamp(sqrt(l)*1.55-.22+(a-.5)*.34+(b-.5)*.26,0.,1.);
   vec3 g=k<.5?mix(vec3(.022,.105,.050),vec3(.090,.265,.062),k*2.):mix(vec3(.090,.265,.062),vec3(.345,.500,.120),k*2.-1.); g=mix(g,mix(vec3(.17,.12,.035),vec3(.62,.40,.10),k),uAutumn*(.22+.45*smoothstep(.45,.75,b))); return mix(c,g,veg*.86); }`;
-const COMMON = `uniform float uTime,uSnow,uAutumn,uNight; uniform vec3 uOrg,uCam,uSunCol,uSkyA,uSkyB,uFocus;`;
+const COMMON = `uniform float uTime,uSnow,uAutumn,uNight; uniform vec3 uOrg,uCam,uSunCol,uSkyA,uSkyB,uFocus;
+${LAND}`;
 
 // Painted ground: rgb is the colour, a says how paved it is. Edges wobble a little, like brush strokes.
 const GROUND = `
@@ -66,9 +68,9 @@ export function patch(mat, o) {
 #endif
  vSun=${o.noCast ? '1.' : (o.castAt ? `sunVis(${o.castAt})` : 'sunVis(vW)')}; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define SOFT_AT (vW-uOrg)\n${COMMON}${NOISE}${PARS}\nvarying float vSun; varying vec3 vW; ${DET}${BRUSH}${o.fPars || ''}`)
-      .replace('#include <color_fragment>', (o.fColor || '#include <color_fragment>') + (o.still ? '' : '\n diffuseColor.rgb=brush(diffuseColor.rgb);'))
+      .replace('#include <color_fragment>', (o.fColor || '#include <color_fragment>') + (o.still ? '' : '\n diffuseColor.rgb=mix(diffuseColor.rgb,brush(diffuseColor.rgb),'+(o.brushK||'1.')+');'))
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.fNormal || ''}\n if(uHQ>.5&&gN!=vec3(0.)) normal=normalize(normal+(viewMatrix*vec4(gN*.42,0.)).xyz);`)
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'}; gSun=directLight.color;`))
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=${o.sunK || 'vSun'}*cloudSun(vW); gSun=directLight.color;`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIT}\n${o.fLight || ''}`)
       .replace('#include <emissivemap_fragment>', o.fEmissive || '');
   };
@@ -78,27 +80,29 @@ export function patch(mat, o) {
 const lambert = (p) => new THREE.MeshLambertMaterial(p);
 
 export const terrainMat = patch(lambert({}), {
-  key: 'terrain',
-  vPars: 'attribute vec4 aS; varying vec4 vS; varying vec3 vNw;', vNormal: 'vNw=objectNormal; vS=aS;', fPars: `varying vec4 vS; varying vec3 vNw; ${GROUND_F}`,
+  key: 'terrain', brushK: '(1.-.75*pav)',
+  vPars: 'attribute vec4 aS; varying vec4 vS; varying vec3 vNw;', vNormal: 'vNw=objectNormal; vS=aS;', fPars: `float pav=0.; varying vec4 vS; varying vec3 vNw; ${GROUND_F}`,
   fColor: `
-  float dist=length(vW-uCam), sea=clamp(vS.a,0.,1.), up=normalize(vNw).y, n1=vn(vW.xz*.33), n2=vn(vW.xz*.021), near=smoothstep(700.,60.,dist); vec4 G=ground(vW.xz,dist); vec3 tc=lush(G.rgb,vW,dist);
+  float dist=length(vW-uCam), sea=clamp(vS.a,0.,1.), up=normalize(vNw).y, n1=vn(vW.xz*.33), n2=vn(vW.xz*.021), near=smoothstep(700.,60.,dist); vec4 G=ground(vW.xz,dist); pav=G.a; vec3 tc=lush(G.rgb,vW,dist);
   // bare rock where it is steep, with the layers showing, redder around Red Rocks
   float rk=smoothstep(.80,.62,up+(n1-.5)*.12*near), rr=clamp(vS.r,0.,1.), st=vn(vec2(vW.y*.33+n2*6.,n2*9.)); vec3 rock=mix(tc,lin(mix(vec3(.62,.545,.49),vec3(.70,.40,.28),rr)),.55)*(.82+.36*st); tc=mix(tc,rock,rk*(1.-.5*smoothstep(1500.,6000.,dist))); tc=mix(tc,tc*vec3(1.25,.82,.62),rr*.45*(1.-rk));
   tc*=1.+(n1-.5)*.17*near+(n2-.5)*.14; float lum=dot(tc,vec3(.3,.6,.1)); sea*=1.-rk;
   tc=mix(tc,lum*vec3(1.75,1.13,.40),sea*uAutumn*(.12+.42*n2)); tc=mix(tc,lum*vec3(.80,1.16,.46),sea*(1.-uAutumn)*(.18+.34*n2));
-  if(G.a>.003){ float b=vn(vW.xz*.037+3.), f=vn(vW.xz*1.4); vec3 as=mix(vec3(.135,.126,.137),vec3(.215,.203,.196),smoothstep(.30,.78,b)); as=mix(as,G.rgb*.8,.22)*(.93+.14*f*near+.06*n1); tc=mix(tc,as,G.a); }
+  if(G.a>.003){ float b=vn(vW.xz*.037+3.), f=vn(vW.xz*1.4); vec3 as=mix(vec3(.135,.126,.137),vec3(.215,.203,.196),smoothstep(.10,1.,b)); as=mix(as,G.rgb*.8,.22)*(.93+.14*f*near+.06*n1); tc=mix(tc,as,G.a); }
   float sl=uSnow+(vn(vW.xz*.004)-.5)*420.+(n1-.5)*40.;
   float snow=smoothstep(-90.,170.,vW.y-sl)*smoothstep(.62,.86,up+(n1-.5)*.14);
   tc=mix(tc,vec3(.86,.89,.97),snow);
   if(uHQ>.5){ float f1=smoothstep(130.,25.,dist), f2=smoothstep(1500.,200.,dist); vec2 a=vec2(.93,.5); float gr=G.a, rk2=rk*(1.-snow);
     if(rk2>.02){ vec2 r1=sideMap(normalize(vNw),2.,8.,1.05*rk2*f1), r2=sideMap(normalize(vNw),2.,64.,.85*rk2*f2); a=mix(a,vec2(r1.x,mix(.5,r1.y,f1)*.6+mix(.5,r2.y,f2)*.4),rk2); }
-    if(rk2<.98){ float w=1.-rk2; if(f1>0.){ float k=snow>.5?4.:gr>.5?0.:1.; vec2 t=topMap(k,k<.5?2.:4.,(k<.5?.42:k>3.?.34:.55)*w*f1); a=mix(a,mix(a,t,f1),w); } if(f2>0.){ vec2 t=topMap(snow>.5?4.:1.,64.,(gr>.5?.05:.30)*w*f2); a.y=mix(a.y,t.y,.35*w*f2); } }
+    if(rk2<.98){ float w=1.-rk2; if(f1>0.){ float k=snow>.5?4.:gr>.5?0.:1.; vec2 t=topMap(k,k<.5?2.:4.,(k<.5?.42:k>3.?.34:.55)*w*f1); t.x=mix(t.x,.9,.75*gr); a=mix(a,mix(a,t,f1),w); } if(f2>0.){ vec2 t=topMap(snow>.5?4.:1.,64.,(gr>.5?.05:.30)*w*f2); a.y=mix(a.y,t.y,.35*w*f2); } }
     tc*=mix(1.,.62+.76*a.y,.75*(1.-snow*.75)); gRough=mix(a.x,.62,snow*.4); gSpec=mix(.03,.045,snow); gThru=snow*.30; if(snow>.3&&dist<60.){ float g=h21(floor(vRr().xz*26.)+floor(vRr().y*9.)); vec3 vd=normalize(vW-uCam); gRough=mix(gRough,.16,step(.985,g)*step(.5,fract(g*77.+dot(vd,vec3(3.1,5.7,4.3))*4.))*smoothstep(60.,8.,dist)); } }
+  { float gr=(1.-G.a)*(1.-snow)*(1.-rk)*smoothstep(.98,1.25,tc.g/max(tc.r,.01)); if(gr>.01&&dist<1500.) tc*=1.+(gust(vW.xz)-.5)*.34*uGust.z*gr*smoothstep(1500.,300.,dist); }
+  if(uWet>.01){ float w=uWet*(1.-snow); vec2 p=textureLod(uNz,vW.xz/23.,0.).rg; float pud=smoothstep(.62,.80,p.r*.75+p.g*.25)*G.a*smoothstep(.96,.995,up)*w; tc*=1.-w*mix(.24,.40,G.a)-pud*.2; gRough=mix(gRough,mix(.62,.30,G.a),w); gRough=mix(gRough,.06,pud); gSpec=mix(gSpec,.05,w*G.a); gN*=1.-pud*.95; }
   diffuseColor.rgb=tc;`,
 });
 
 export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.FrontSide }), {
-  key: 'road',
+  key: 'road', brushK: '.3',
   vPars: 'attribute vec3 aA; attribute vec4 aB; varying vec3 vA; flat varying vec4 vB;', vBody: 'vA=aA; vB=aB;',
   fPars: `varying vec3 vA; flat varying vec4 vB; float glowT;
   float ln(float u,float c,float w){ float a=fwidth(u); return smoothstep(w*.5+a,w*.5-a*.2,abs(u-c)); }
@@ -124,7 +128,8 @@ export const roadMat = patch(lambert({ polygonOffset: true, polygonOffsetFactor:
   else if(k<16.5) c=lin(vec3(.72,.67,.61))*grit;
   else if(k<17.5){ c=lin(vec3(.80,.74,.64)); if(vA.z>50.){ float l=smoothstep(.5,.35,abs(abs(u)-hw*0.-2.6)); glowT=l*step(.25,fract(v/9.)); } else { c*=vA.z<1.4?.55:1.; } glowT+=.16; }
   else c=lin(vec3(.62,.60,.58));
-  if(uHQ>.5&&dist<200.&&k<18.){ float f1=smoothstep(200.,30.,dist); bool soft2=k>7.5&&k<10.5, wet=k>10.5&&k<11.5||k>13.5&&k<14.5; if(!wet){ vec2 a=topMap(soft2?1.:k>14.5?3.:0.,k>14.5?4.:2.,(soft2?.6:.42)*f1); float pt=smoothstep(.35,.6,max(c.g,c.r)); c*=mix(1.,.66+.68*a.y,.7*f1*(1.-.6*pt)); gRough=mix(.92,mix(a.x,.62,pt),f1); gSpec=.04; } else { gRough=.18; gSpec=.03; } }
+  if(uHQ>.5&&dist<200.&&k<18.){ float f1=smoothstep(200.,30.,dist); bool soft2=k>7.5&&k<10.5, wet=k>10.5&&k<11.5||k>13.5&&k<14.5; if(!wet){ vec2 a=topMap(soft2?1.:k>14.5?3.:0.,k>14.5?4.:2.,(soft2?.6:.42)*f1); float pt=smoothstep(.35,.6,max(c.g,c.r)); c*=mix(1.,.66+.68*a.y,.7*f1*(1.-.6*pt)); gRough=mix(.92,mix(mix(a.x,.9,.7),.62,pt),f1); gSpec=.04; } else { gRough=.18; gSpec=.03; } }
+  if(uWet>.01&&k<17.){ vec2 p=textureLod(uNz,vW.xz/19.,0.).rg; float pud=smoothstep(.60,.78,p.r*.75+p.g*.25)*uWet; c*=1.-.40*uWet-.18*pud; gRough=mix(gRough,.28,uWet); gRough=mix(gRough,.05,pud); gSpec=mix(gSpec,.055,uWet); gN*=1.-pud*.95; }
   diffuseColor.rgb=c;`,
   fLight: 'reflectedLight.indirectDiffuse+=lin(vec3(1.,.82,.55))*glowT*1.6; ', sunK: '(vB.x>16.5&&vB.x<17.5?0.:vSun)',
 });
@@ -156,7 +161,7 @@ const buildingMaterial = (far, sink) => patch(lambert({}), {
   float bx(vec2 p,vec4 r,vec2 w){ vec2 s=smoothstep(r.xy-w,r.xy+w,p)*smoothstep(r.zw+w,r.zw-w,p); return s.x*s.y; }
   vec3 trimc(int i){ return i==0?vec3(.955,.915,.82):i==1?vec3(.87,.79,.64):i==2?vec3(.12,.07,.05):i==3?vec3(.07,.085,.09):i==4?vec3(.76,.67,.51):i==5?vec3(.20,.045,.03):i==6?vec3(.055,.10,.085):vec3(.04,.04,.05); }`,
   fColor: `${sink ? 'vec3 gp=rag(); ivec3 gi=ivec3(gp); if(blk(gi)<.5) discard;' : ''}
-  int ty=int(vB.a+.5); vec3 c=lin(vB.rgb/255.); float u=vA.x, h=vA.y, L=vA.z, H=vA.w, sd=vC.y/255., dist=length(vW-uCam); emi=vec3(0.); vec3 trim=trimc(int(vC.z+.5)&15);
+  int ty=int(vB.a+.5); vec3 c=lin(vB.rgb/255.); { float cl=dot(c,vec3(.3,.6,.1)), cm=max(c.r,max(c.g,c.b)), cs=(cm-min(c.r,min(c.g,c.b)))/max(cm,.02); c=mix(c,vec3(cl)*vec3(1.06,1.,.94),.42*smoothstep(.55,.95,cs)); } float u=vA.x, h=vA.y, L=vA.z, H=vA.w, sd=vC.y/255., dist=length(vW-uCam); emi=vec3(0.); vec3 trim=trimc(int(vC.z+.5)&15);
   float up=normalize(vNw).y, snow=smoothstep(0.,160.,vW.y-uSnow)*smoothstep(.45,.7,up); vec3 view=normalize(vW-uCam);
   if(ty>0&&ty<10){
     vec2 w=vec2(fwidth(u),fwidth(h))*.8+1e-4; float pw=vP.x, fh=vP.y, g0=vP.z, col=clamp(floor(u/pw),0.,vP.w-1.), x=u-(col+.5)*pw, fl=h<g0?0.:1.+floor((h-g0)/fh), y=fl<.5?h:h-g0-(fl-1.)*fh, fH=fl<.5?g0:fh;
@@ -227,12 +232,12 @@ export const waterMat = patch(lambert({}), {
 });
 
 // ---- vegetation --------------------------------------------------------------
-const TREE_V = `attribute vec4 aT; attribute vec4 aC; attribute float aK; attribute vec2 aL; varying vec3 vTC; varying vec2 vL; varying float vK; uniform vec4 uLod;`;
+const TREE_V = `attribute vec4 aT; attribute vec4 aC; attribute float aK; attribute vec2 aL; varying vec3 vTC; varying vec2 vL; varying float vK; uniform vec4 uLod; uniform vec3 uTreeO;`;
 const treeBody = (far) => `
   float an=aC.a*6.2832, ca=cos(an), sa=sin(an); vec3 q=position*aT.w; q.xz=mat2(ca,-sa,sa,ca)*q.xz;
   vec3 tw=(modelMatrix*vec4(aT.xyz,1.)).xyz; float td=length((tw-uCamR).xz);
   float keep=step(uLod.x,td)*step(td,uLod.y); q*=keep;
-  float sw=sin(uTime*1.3+aT.x*.21+aT.z*.17)*.012*position.y*aT.w; q.x+=sw*position.y; transformed=aT.xyz+q; vK=aK; vTC=aC.rgb; vL=aL; if(aL.x>=0.) transformed+=vec3(sin(uTime*2.1+position.x*31.+aT.x),sin(uTime*1.7+position.z*37.),cos(uTime*1.9+position.y*29.+aT.z))*.0035*aT.w*(aL.x>.5?1.-aL.y:1.);`;
+  float gu0=uGust.z*(.35+1.3*gust((modelMatrix*vec4(aT.xyz,1.)).xz+uTreeO.xz)), sw=(sin(uTime*1.3+aT.x*.21+aT.z*.17)*.010+.008)*gu0*1.6*position.y*aT.w; q.x+=sw*position.y; transformed=aT.xyz+q; vK=aK; vTC=aC.rgb; vL=aL; if(aL.x>=0.) transformed+=vec3(sin(uTime*2.1+position.x*31.+aT.x),sin(uTime*1.7+position.z*37.),cos(uTime*1.9+position.y*29.+aT.z))*(.0018+.0038*gu0)*aT.w*(aL.x>.5?1.-aL.y:1.);`;
 const TREE_F = (sp) => `
   float lf=1.; if(vL.x>=0.){ vec4 t=texture2D(uLeaf,vL); if(t.a<.42) discard; lf=.62+.70*t.r; }
   float id=fract(vTC.r*57.+vTC.g*131.), tw=vn(vW.xz*.9+vW.y*.7);
@@ -242,7 +247,7 @@ const TREE_F = (sp) => `
   c*=lf; if(vK<0.) c=lin(${sp ? 'vec3(.66,.58,.50)' : 'vec3(.40,.28,.21)'})*(.8+.4*vn(vec2(vW.y*3.,vW.x*9.+vW.z*9.)));
   float sn=smoothstep(-60.,260.,vW.y-uSnow); ${sp ? 'if(vK>=0.) c=mix(c,lin(vec3(.66,.59,.56))*(.62+.50*vK),sn*.88);' : ''} c=mix(c,vec3(.86,.89,.97),sn*${sp ? '.90*smoothstep(.36,.86,vK)' : '(.05+.80*smoothstep(.42,.75,vK))'});
   gThru=vK<0.?0.:${sp ? '.80' : '.45'}*(1.-sn*.6); gRough=.95; gSpec=.01; diffuseColor.rgb=c;`;
-export const treeUniforms = { uCamR: { value: new THREE.Vector3() } };
+export const treeUniforms = { uCamR: { value: new THREE.Vector3() }, uTreeO: U.uOrg };
 export function treeMaterial(sp, lod) {
   const opt = (rot) => ({
     key: 'tree' + sp + (rot ? 'd' : ''), vPars: TREE_V + 'uniform vec3 uCamR;', vBody: treeBody(), castAt: '(modelMatrix*vec4(aT.xyz,1.)).xyz+uOrg', uniforms: { uLod: { value: lod }, ...treeUniforms, ...LEAF },
@@ -251,7 +256,7 @@ export function treeMaterial(sp, lod) {
   });
   const m = patch(lambert({ side: THREE.DoubleSide }), opt());
   const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  d.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, { uLod: { value: lod } }, treeUniforms, LEAF); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL; uniform sampler2D uLeaf;').replace('#include <map_fragment>', 'if(vL.x>=0.&&texture2D(uLeaf,vL).a<.42) discard;'); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;' + TREE_V + 'uniform vec3 uCamR;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + treeBody()); };
+  d.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, { uLod: { value: lod } }, treeUniforms, LEAF); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vL; uniform sampler2D uLeaf;').replace('#include <map_fragment>', 'if(vL.x>=0.&&texture2D(uLeaf,vL).a<.42) discard;'); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;' + LAND + TREE_V + 'uniform vec3 uCamR;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + treeBody()); };
   d.customProgramCacheKey = () => 'treedepth';
   return [m, d];
 }
@@ -260,19 +265,19 @@ export const fallenTree = (sp) => patch(lambert({ side: THREE.DoubleSide }), { k
 
 export const grassMat = patch(lambert({ side: THREE.DoubleSide }), {
   key: 'grass', noCast: true,
-  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec3 uGrassO; varying float vT; varying vec3 vGC, vGr; ${GROUND_V}`,
+  vPars: `attribute vec4 aG; uniform sampler2D uGrass; uniform vec3 uGrassO; varying float vT,vGs; varying vec3 vGC, vGr; ${GROUND_V}`,
   vNormal: 'objectNormal=vec3(0.,1.,0.);',
   vBody: `
   const float SP=96.; vec2 c=uFocus.xz, w=aG.xy*SP; w+=floor((c-w)/SP+.5)*SP; // world position that wraps around the player
   vec2 gu=(w-uGrassO.xy)/128.; vec4 g=texture2D(uGrass,gu); if(gu.x<0.||gu.y<0.||gu.x>1.||gu.y>1.) g.g=0.; float d=length(w-c), k=g.g*smoothstep(46.,30.,d)*step(aG.w,g.g*1.2);
   float an=aG.z*6.2832; vec3 q=position*vec3(1.,.6+aG.w*.8,1.)*k; q.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*q.xz;
-  float wv=vn(w*.07+uTime*.55)*.8+sin(uTime*2.+w.x*.5)*.12; q.xz+=vec2(.8,.45)*wv*position.y*position.y*.5*k;
+  float gs=gust(w), wv=(.25+gs*1.15)*(.45+.65*uGust.z)+sin(uTime*(2.+uGust.z)+w.x*.5+w.y*.3)*.10*uGust.z; q.xz+=vec2(.8,.6)*wv*position.y*position.y*.62*k; q.y*=1.-.22*min(wv,1.4)*position.y; vGs=gs*uGust.z;
   vec2 away=w-c; float pr=smoothstep(3.2,.6,length(away)); q.y*=1.-.75*pr; q.xz+=normalize(away+.001)*pr*position.y*.5;
   transformed=vec3(w.x-uOrg.x,g.r+(uGrassO.z-uOrg.y),w.y-uOrg.z)+q; vT=position.y; vGC=vec3(g.b,vn(w*.05),aG.w); vGr=ground(w);`,
-  fPars: 'varying float vT; varying vec3 vGC, vGr;',
+  fPars: 'varying float vT,vGs; varying vec3 vGC, vGr;',
   fNormal: 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);',
   fColor: `float l=dot(vGr,vec3(.3,.6,.1)); vec3 b=mix(vGr*1.18,l*vec3(1.9,1.5,.42),(1.-vGC.x)*(.10+.35*uAutumn)*vGC.y); float fh=fract(vGC.z*917.3), fl=step(.90,fh)*step(.86,vT)*smoothstep(.45,.6,vGC.y+.12);
-  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); gThru=.25+.95*vT; gRough=.86; gSpec=.02; b*=(.72+.62*vT)*(.9+.2*vGC.z); if(fl>0.){ float q=fract(fh*37.); b=mix(b,q<.4?vec3(.95,.93,.86):q<.65?vec3(.98,.76,.12):q<.85?vec3(.55,.38,.86):vec3(.95,.36,.42),1.-smoothstep(-60.,60.,vW.y-uSnow)); gThru=.3; } diffuseColor.rgb=b;`,
+  b=mix(b,vec3(.8,.83,.9),.75*smoothstep(-60.,160.,vW.y-uSnow)); gThru=.25+.95*vT; gRough=.86; gSpec=.02; b*=(.62+.70*vT)*(.9+.2*vGC.z)*(1.+(vGs-.35)*.55*vT); gRough=.7; if(fl>0.){ float q=fract(fh*37.); b=mix(b,q<.4?vec3(.95,.93,.86):q<.65?vec3(.98,.76,.12):q<.85?vec3(.55,.38,.86):vec3(.95,.36,.42),1.-smoothstep(-60.,60.,vW.y-uSnow)); gThru=.3; } diffuseColor.rgb=b;`,
 });
 // Red sandstone: layers that dip towards the plains, faceted by the light, with dark streaks down the cliffs
 export const rockMat = patch(lambert({}), {

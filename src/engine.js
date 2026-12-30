@@ -5,6 +5,7 @@ import { Post } from './render/post.js';
 import { S, setTime } from './render/sky.js';
 import { bake } from './render/detail.js';
 import { Motes } from './render/motes.js';
+import { Weather } from './render/weather.js';
 
 // Renderer, lights, floating origin and the frame pipeline.
 export class Engine {
@@ -15,7 +16,7 @@ export class Engine {
     this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .6, 260000); this.abs = new THREE.Vector3(); // absolute camera position
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .25; this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.scene.add(this.hemi);
-    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.world.paint.r = this.renderer; bake(this.renderer); this.motes = new Motes(this); this.mask = { near: 0, id: '', m: null }; this.hide = []; this.lakes = null; this.lt = 0; this.scale = 1; this.setQuality(quality); this.shadowR = 130;
+    this.post = new Post(this.renderer); this.world = new World(this.scene, './world/', quality); this.world.paint.r = this.renderer; bake(this.renderer); this.motes = new Motes(this); this.weather = new Weather(this); this.mask = { near: 0, id: '', m: null }; this.hide = []; this.lakes = null; this.lt = 0; this.scale = 1; this.setQuality(quality); this.shadowR = 130;
     addEventListener('resize', () => this.resize());
     canvas.addEventListener('webglcontextrestored', () => location.reload()); // the map only lives on the graphics card, so if the browser takes that away, start again
   }
@@ -24,6 +25,7 @@ export class Engine {
   rel(v, out = new THREE.Vector3()) { return out.copy(v).sub(this.world.origin); }
   recentre(p) { const o = this.world.origin; if (Math.hypot(p.x - o.x, p.z - o.z) > 1500 || Math.abs(p.y - o.y) > 1500) { this.world.setOrigin(Math.round(p.x / 1024) * 1024, Math.round(p.y / 512) * 512, Math.round(p.z / 1024) * 1024); return true; } return false; }
   render(focus, dt) { // focus: absolute position the shadows and grass follow
+    { const W = this.weather, P = this.post, u = P.comp.uniforms; u.uVeil.value = W.now.veil; u.uFog.value = (W.haze || 1) / 17000; P.rayK = W.ray ?? 1; P.clouds.amt = W.now.cloud; }
     U.uTime.value += dt; const o = this.world.origin; this.cam.position.copy(this.abs).sub(o); this.cam.updateMatrixWorld(); this.hold?.(this.cam);
     U.uCam.value.copy(this.abs); U.uFocus.value.copy(focus); treeUniforms.uCamR.value.copy(this.cam.position);
     this.sun.color.copy(S.key); this.sun.intensity = S.ki; this.hemi.color.copy(S.sky); this.hemi.groundColor.copy(S.gnd); this.hemi.intensity = S.ai * 2.05;
