@@ -112,6 +112,7 @@ Real light on a painted world: strong warm sun, cool blue shade, mist and sun sh
 - `src/people`: Johnny and everybody on the street. The graphics card bends the bodies, `folk.js` decides how they react when something hits them, `bones.js` lets them fall.
 - `src/render/dent.js` and `src/player/damage.js`: crash damage. Up to four dents per vehicle, scraped paint, cracked glass, broken lamps and parts that come loose. Changing shape repairs your own machine.
 - `tools/models`: the scripts that build the F-35, the Mustang, the mech, the traffic, the guns, the gloves and the aliens. `hands.py` sculpts the gloves and sleeves, `bake.py` paints the shading and worn edges of the guns. They need Blender as a Python module, for example `python tools/models/jet.py public/models/jet.bin`.
+- `tools/sound/guns.py`: mixes the gunfire in `public/sound/guns.mp3` from the Free Firearm Sound Library (CC0) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. `src/ui/shots.js` plays it, with an echo for the city, open country or the mountains.
 
 ## Hosting
 
